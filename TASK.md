@@ -6,7 +6,7 @@
 - [x] Define first ordered alias, default-name handling and no-alias behavior.
 - [x] Pure rename planner with stable identity and collision guards.
 - [x] Synthetic unit tests; no credentials or runtime imports.
-- [ ] Publish feature branch and draft PR with test evidence.
+- [x] Published `feature/bootstrap` and [draft PR #1](https://github.com/ansha-2/ha-alexa-name-sync/pull/1) with 23 passing synthetic tests.
 
 ## M2 — Home Assistant reader and enrollment
 
