@@ -1,0 +1,136 @@
+"""Deterministic, offline plans; all actual reads and writes are external."""
+from dataclasses import dataclass
+from enum import Enum
+import unicodedata
+
+
+class Action(str, Enum):
+    BLOCKED = "blocked"
+    NO_ALIAS = "no_alias"
+    UNCHANGED = "unchanged"
+    RENAME = "rename"
+
+
+@dataclass(frozen=True)
+class Entity:
+    registry_id: str
+    entity_id: str
+    aliases: tuple[str | None, ...]
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    endpoint_id: str
+    appliance_id: str
+    name: str
+    types: tuple[str, ...] = ("LIGHT",)
+
+
+@dataclass(frozen=True)
+class Binding:
+    registry_id: str
+    endpoint_id: str
+    appliance_id: str
+
+
+@dataclass(frozen=True)
+class Plan:
+    registry_id: str
+    action: Action
+    reason: str
+    endpoint_id: str | None = None
+    expected_name: str | None = None
+    desired_name: str | None = None
+
+
+def normalized(value: str) -> str:
+    return unicodedata.normalize("NFC", " ".join(value.split())).casefold()
+
+
+def primary_alias(aliases: tuple[str | None, ...]) -> str | None:
+    """Only the first entry counts; None is HA's computed default name."""
+    if not isinstance(aliases, tuple):
+        raise ValueError("ordered_alias_tuple_required")
+    if not aliases or aliases[0] is None:
+        return None
+    raw = aliases[0]
+    if not isinstance(raw, str):
+        raise ValueError("invalid_alias_type")
+    # Test controls before whitespace normalization so they cannot disappear.
+    if any(unicodedata.category(c).startswith("C") for c in raw):
+        raise ValueError("control_character_in_alias")
+    value = unicodedata.normalize("NFC", " ".join(raw.split()))
+    if not value:
+        return None
+    if len(value) > 128 or any(c in value for c in "#_"):
+        raise ValueError("unsupported_pilot_alias")
+    return value
+
+
+def plan_all(entities: list[Entity], endpoints: list[Endpoint],
+             bindings: list[Binding]) -> list[Plan]:
+    """Plan against one complete snapshot; never match by a friendly name."""
+    candidates: dict[str, str | None] = {}
+    errors: dict[str, str] = {}
+    for entity in entities:
+        try:
+            candidates[entity.registry_id] = primary_alias(entity.aliases)
+        except ValueError as exc:
+            errors[entity.registry_id] = str(exc)
+    result = []
+    for entity in entities:
+        rid = entity.registry_id
+        target = candidates.get(rid)
+
+        def blocked(reason):
+            return Plan(rid, Action.BLOCKED, reason)
+
+        if not rid or sum(e.registry_id == rid for e in entities) != 1:
+            result.append(blocked("duplicate_or_empty_registry_id"))
+            continue
+        if not entity.enabled or not entity.entity_id.startswith("light."):
+            result.append(blocked("entity_outside_pilot_scope"))
+            continue
+        if rid in errors:
+            result.append(blocked(errors[rid]))
+            continue
+        if target is None:
+            result.append(Plan(rid, Action.NO_ALIAS, "no_explicit_primary_alias"))
+            continue
+        links = [b for b in bindings if b.registry_id == rid]
+        if len(links) != 1:
+            result.append(blocked("missing_or_ambiguous_binding"))
+            continue
+        binding = links[0]
+        if sum(b.endpoint_id == binding.endpoint_id for b in bindings) != 1:
+            result.append(blocked("endpoint_bound_more_than_once"))
+            continue
+        if not binding.endpoint_id.startswith("amzn1.alexa.endpoint") or not binding.appliance_id:
+            result.append(blocked("invalid_endpoint_identity"))
+            continue
+        matches = [e for e in endpoints if e.endpoint_id == binding.endpoint_id]
+        if len(matches) != 1:
+            result.append(blocked("missing_or_ambiguous_endpoint"))
+            continue
+        endpoint = matches[0]
+        if endpoint.appliance_id != binding.appliance_id or "LIGHT" not in endpoint.types:
+            result.append(blocked("endpoint_identity_or_type_mismatch"))
+            continue
+        if any(e.endpoint_id != endpoint.endpoint_id and
+               e.appliance_id == endpoint.appliance_id for e in endpoints):
+            result.append(blocked("appliance_identity_ambiguous"))
+            continue
+        if sum(t is not None and normalized(t) == normalized(target)
+               for t in candidates.values()) != 1:
+            result.append(blocked("duplicate_requested_name"))
+            continue
+        if any(e.endpoint_id != endpoint.endpoint_id and
+               normalized(e.name) == normalized(target) for e in endpoints):
+            result.append(blocked("existing_name_collision"))
+            continue
+        action = Action.UNCHANGED if endpoint.name == target else Action.RENAME
+        result.append(Plan(rid, action, "same_name" if action == Action.UNCHANGED
+                           else "verified_binding", endpoint.endpoint_id,
+                           endpoint.name, target))
+    return result

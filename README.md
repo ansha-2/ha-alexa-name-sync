@@ -1,72 +1,75 @@
 # HA Alexa Name Sync
 
-Home Assistant add-on project to synchronize entity aliases with Alexa endpoint
-names while preserving technical Home Assistant names and entity IDs.
+Home Assistant add-on for synchronizing the **first ordered entity alias** with
+an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**Status: development bootstrap, not an installable add-on.** The current milestone
-provides a pure, offline rename planner and tests. Amazon login, Home Assistant
-subscriptions, an Ingress UI, persistent storage and the actual writer are not
-implemented in this repository yet. Nothing here changes live devices.
+**0.1.0 pilot: source package ready for local installation.** Synthetic integration
+tests cover the runtime and browser proxy. A real Supervisor installation and
+Amazon/MFA/persistence pilot are separate acceptance checks; see `VERIFICATION.md`.
+No production installation or Amazon rename is performed by developing this repo.
 
-## Intended user workflow
+## Use
 
-1. Connect your Amazon account through the add-on UI, completing MFA yourself.
-2. Confirm the initial entity-to-Alexa-endpoint associations in a preview.
-3. Put the desired human name first in the entity's Home Assistant aliases.
-4. The add-on detects subsequent alias edits and applies verified name changes.
+1. Install the local add-on using [these instructions](alexa_name_sync/DOCS.md).
+2. Open its Home Assistant Ingress panel and sign in to Amazon in a separate tab.
+3. Refresh the preview. Select one HA light and its Alexa endpoint, then confirm
+   that they represent the same physical light. No name-based automatic pairing.
+4. Put the intended human name first in that entity's HA aliases. A computed
+   default (`null`) first means no automatic name; move the human alias ahead.
+5. Apply the preview once. Check voice control and device groups, then enable
+   automatic synchronization for subsequent alias edits on enrolled lights.
 
-No `alexa_name` alias, suffix or marker is required. Additional aliases remain
-available to Assist. If the default technical name is first, turn off its switch
-or move the desired alias ahead of it in Home Assistant. Automatic behavior will
-be restricted to explicitly enrolled entities and verified endpoint identities.
+All additional aliases remain available to Assist. No machine prefix or suffix is
+needed. Removing an alias leaves the current Alexa name unchanged. This release
+supports `light.*` and Amazon `LIGHT` endpoints only, not Echo speaker names.
 
-## Current alias contract
+## Protections
 
-- Accept the ordered registry alias array, with `None` representing HA's computed
-  default name. An unordered collection or an expanded name list is not suitable.
-- Use the **first entry** only. If it is the computed default or empty, do not
-  invent a name or silently select a later alias.
-- Alias removal means **leave the current Alexa name unchanged**, not reset it.
-- The initial pilot permits light entities and LIGHT endpoints only.
-- A missing or inconsistent stable binding blocks the plan. No fuzzy matching.
-- Duplicate requested names, existing name collisions and shared endpoint bindings
-  block affected plans. Unchanged names produce no write.
-- Names are limited to 128 characters in this pilot, with no controls, `#` or `_`.
-  This is an application policy, not a claim about all Amazon naming limits.
+- Stable registry / endpoint / appliance identities, explicit enrollment and
+  collision checks; ambiguous, disabled or missing devices do not get renamed.
+- Preview revisions, serialized mutations and fresh HA/Amazon reads before writes.
+- Durable private write-ahead history and conditional rollback with read-back.
+- An external rename blocks that binding. An uncertain write disables automation
+  until reviewed. Rollback pauses the binding to avoid immediately reapplying it.
+- Ingress-only UI, direct-peer restriction, CSRF checks, no published host ports,
+  no host network, Docker socket, privileged mode or HA configuration directory mount.
+- Separate process, privilege drop to UID/GID 1000, private `/data`, fixed dependency
+  versions and wheel hashes, pinned base image digest, no third-party debug logs.
+- Automatic writes initially off. Bounded read-only reconciliation every five
+  minutes and debounced registry events. At least 15 seconds between mutations.
 
-## Local validation
+Names are limited to 128 characters, without controls, `#` or `_` as application
+policy. Amazon's unofficial APIs can change. Group membership is checked after
+writes; routine behavior and bridge persistence require the real pilot.
 
-Python 3.11 or newer. The planner has no third-party runtime dependencies:
+## Private repository distribution
 
-```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+Supervisor cannot anonymously clone this private repository. Do not put GitHub
+credentials into a repository URL or add-on options. Download the reviewed source
+using your authenticated GitHub browser, then copy just `alexa_name_sync/` to
+`/addons/alexa_name_sync` on HA. This is a local build, with no GHCR dependency.
+`python3 tools/package.py` creates a deterministic source-only tar in `dist/`.
+
+## Development
+
+CPython 3.12, Linux amd64. In an isolated environment:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes --only-binary=:all: -r alexa_name_sync/requirements.txt
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+python3 tools/package.py
 ```
 
-These are synthetic unit tests; they do not authenticate to HA/Amazon, run Docker,
-test Ingress, attest routine preservation or demonstrate automatic synchronization.
-No GitHub Actions or MPTR jobs have been configured.
+No GitHub Actions, remote MPTR profile or public image publishing is configured.
+State, cookies, tokens, bindings, backups, account details and personal inventories
+stay outside Git. Use synthetic fixtures only. `src/.../planner.py` is the offline
+API; its packaged copy must remain byte-identical (tested).
 
-See [TASK.md](TASK.md) for milestones and [addon/PLAN.md](addon/PLAN.md) for the
-packaging, authentication and deployment design.
+[Tasks](TASK.md) · [Architecture](addon/PLAN.md) · [Security](SECURITY.md)
 
-## Git and credentials
+References: [HA aliases](https://www.home-assistant.io/voice_control/aliases/),
+[Ingress](https://contributors.home-assistant.io/apps/guides/ingress/),
+[AlexaPy](https://pypi.org/project/AlexaPy/1.38.0/).
 
-Repository: https://github.com/ansha-2/ha-alexa-name-sync
-
-Development on feature branches and reviewable pull requests. No installer is
-published from this bootstrap. Runtime cookies, OAuth tokens, backups, endpoint
-bindings and personal inventories must never enter Git. The intended application
-state is private persistent add-on storage, not source-controlled files.
-
-AlexaPy uses unofficial Amazon APIs. Authentication or mutations may break when
-Amazon changes its services. We will reuse the separately tested approach with
-scoped cookies and validated identity; this bootstrap does not import any session
-or user-specific prototype file.
-
-## References
-
-- [Home Assistant alias behavior](https://www.home-assistant.io/voice_control/aliases/)
-- [Home Assistant app configuration](https://contributors.home-assistant.io/apps/reference/configuration/)
-- [AlexaPy 1.38.0](https://pypi.org/project/AlexaPy/1.38.0/)
-
-Project-specific development stage; no open-source license selected yet.
+No open-source license selected; private pilot distribution only.

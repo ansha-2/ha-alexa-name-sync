@@ -1,0 +1,177 @@
+"""Dedicated AlexaPy session. Browser passwords exist only in proxy memory."""
+import asyncio
+from http.cookies import SimpleCookie
+import time
+import uuid
+from pathlib import Path
+from aiohttp import web
+from yarl import URL
+from alexapy import AlexaAPI, AlexaLogin, AlexaProxy
+from planner import Endpoint
+
+MARKETS = ('amazon.it', 'amazon.de', 'amazon.fr', 'amazon.es', 'amazon.co.uk', 'amazon.com')
+
+
+def transfer_cookies(login, proxy, market):
+    for cookie in proxy.session.cookies.jar:
+        domain = (cookie.domain or '').lstrip('.')
+        if not any(domain == base or domain.endswith('.' + base) for base in (market, 'amazon.com')):
+            continue
+        value = SimpleCookie()
+        value[cookie.name] = cookie.value
+        value[cookie.name]['domain'] = cookie.domain
+        value[cookie.name]['path'] = cookie.path or '/'
+        value[cookie.name]['secure'] = cookie.secure
+        login.session.cookie_jar.update_cookies(value, URL.build(scheme='https', host=domain, path=cookie.path or '/'))
+
+
+class Amazon:
+    def __init__(self, store):
+        self.store = store
+        self.login = None
+        self.proxy = None
+        self.deadline = 0
+        self.valid = False
+        self.auth_lock = asyncio.Lock()
+        self.base = None
+        self.expiry_task = None
+
+    @property
+    def authenticating(self):
+        return self.proxy is not None and time.monotonic() < self.deadline
+
+    async def restore(self):
+        account = self.store.get('account')
+        if account:
+            await self.configure(account['email'], account['market'])
+            try:
+                self.valid = bool(await self.login.test_loggedin(await self.login.load_cookie()))
+                if self.valid:
+                    self.persist_oauth()
+            except Exception:
+                self.valid = False
+
+    async def configure(self, email, market):
+        if market not in MARKETS or not isinstance(email, str) or '@' not in email or len(email) > 254 or any(c in email for c in '/\\\r\n\x00'):
+            raise ValueError('invalid_account')
+        existing = self.store.get('account')
+        if existing and (existing['email'].casefold() != email.casefold() or existing['market'] != market):
+            if self.store.get('bindings', []):
+                raise ValueError('remove_bindings_before_account_change')
+            self.store.set('oauth', None)
+            self.store.set('uuid', uuid.uuid4().hex)
+        if self.login:
+            await self.login.close()
+        directory = self.store.root / 'amazon'
+        directory.mkdir(mode=0o700, exist_ok=True)
+        (directory / '.storage').mkdir(mode=0o700, exist_ok=True)
+        self.store.set('account', {'email': email, 'market': market})
+        identity = self.store.get('uuid', uuid.uuid4().hex)
+        self.store.set('uuid', identity)
+        # Do not use email supplied by the user as a filesystem path.
+        def output_path(value):
+            suffix = '.cookies' if str(value).endswith('.cookies') else '.private'
+            return str(directory / ('session' + suffix))
+        self.login = AlexaLogin(market, email, '', output_path, debug=False, uuid=identity,
+                                oauth=self.store.get('oauth'))
+        self.valid = False
+
+    async def begin(self, email, market, base):
+        async with self.auth_lock:
+            await self.cancel()
+            await self.configure(email.strip(), market)
+            self.base = URL(base)
+            self.proxy = AlexaProxy(self.login, base)
+            # No start_proxy: embed its supported aiohttp handler behind Ingress.
+            self.login.proxy_url = str(self.proxy.access_url())
+            self.proxy.tests = {'test_amazon_url': self.completed}
+            self.deadline = time.monotonic() + 600
+            async def expire():
+                await asyncio.sleep(600)
+                async with self.auth_lock:
+                    await self.cancel()
+            self.expiry_task = asyncio.create_task(expire())
+
+    async def completed(self, response, data, query):
+        url = URL(str(response.url))
+        if url.path not in ('/ap/maplanding', '/spa/index.html'):
+            return None
+        try:
+            account = self.store.get('account')
+            transfer_cookies(self.login, self.proxy, account['market'])
+            self.login.authorization_code = url.query.get('openid.oa2.authorization_code')
+            self.login.access_token = url.query.get('openid.oa2.access_token')
+            self.valid = bool(await self.login.test_loggedin())
+            if self.valid:
+                await self.login.finalize_login()
+                self.persist_oauth()
+        except Exception:
+            self.valid = False
+        self.deadline = 0
+        return 'Accesso Amazon verificato. Chiudi questa scheda e torna all’add-on.' if self.valid else 'Accesso non convalidato. Nessuna rinomina. Torna all’add-on e riprova.'
+
+    async def handler(self, request):
+        async with self.auth_lock:
+            if not self.authenticating:
+                raise web.HTTPGone(text='Sessione di accesso terminata.')
+            # Ingress strips its prefix; reconstruct the URL expected by the proxy.
+            path = self.base.path.rstrip('/') + '/' + request.match_info.get('tail', '')
+            cloned = request.clone(rel_url=self.base.with_path(path).with_query(request.query), scheme=self.base.scheme)
+            try:
+                result = await self.proxy.all_handler(cloned)
+                if result.status >= 400:
+                    return web.Response(status=502, text='Accesso Amazon non disponibile; riprova.')
+                return result
+            finally:
+                # AuthCaptureProxy normally retains submitted forms: never retain passwords/OTP.
+                self.proxy.data.clear()
+                self.proxy.query.clear()
+                self.proxy.last_resp = None
+
+    async def cancel(self):
+        if self.expiry_task and self.expiry_task is not asyncio.current_task():
+            self.expiry_task.cancel()
+        self.expiry_task = None
+        if self.proxy:
+            await self.proxy.session.aclose()
+            self.proxy.data.clear()
+            self.proxy.query.clear()
+            self.proxy.last_resp = None
+            self.proxy = None
+        self.deadline = 0
+
+    def persist_oauth(self):
+        self.store.set('oauth', {k: getattr(self.login, k, None) for k in
+            ('access_token', 'refresh_token', 'mac_dms', 'expires_in', 'code_verifier', 'code_challenge')})
+
+    async def require(self):
+        if not self.login or not self.valid or self.authenticating:
+            raise ValueError('amazon_reauthentication_required')
+
+    async def inventory(self):
+        await self.require()
+        rows = await AlexaAPI.get_devices_gql(self.login)
+        if not isinstance(rows, list) or not rows:
+            raise ValueError('amazon_inventory_unavailable')
+        result = []
+        for row in rows:
+            old = row.get('legacyAppliance') or {}
+            if not str(row.get('id', '')).startswith('amzn1.alexa.endpoint') or not old.get('applianceId'):
+                raise ValueError('amazon_endpoint_schema_unsupported')
+            result.append(Endpoint(row['id'], old['applianceId'], old['friendlyName'], tuple(old.get('applianceTypes', []))))
+        return result
+
+    async def groups(self):
+        await self.require()
+        return await AlexaAPI.get_appliance_groups(self.login)
+
+    async def rename(self, eid, name):
+        await self.require()
+        return await AlexaAPI.set_endpoint_friendly_name(self.login, eid, name)
+
+    async def close(self):
+        if self.login and self.valid:
+            self.persist_oauth()
+        await self.cancel()
+        if self.login:
+            await self.login.close()

@@ -17,7 +17,11 @@ Scope: HOME; repository `ansha-2/ha-alexa-name-sync`.
   duplicate names and concurrent name changes rather than guessing.
 - Treat authentication, enrollment, preview, write and rollback as separate phases.
   Amazon acceptance requires read-back on the same endpoint/appliance identity.
-- The current planner has no network or write capability. Do not claim the add-on
-  is installable or validated on Supervisor until the milestone gates are met.
+- The runtime can authenticate and rename enrolled endpoints. Tests must inject
+  synthetic HA/Amazon services; never run tests against real accounts implicitly.
+- Distinguish source-package availability, container verification, real Supervisor
+  acceptance and Amazon/voice/persistence acceptance. Do not conflate these gates.
 
-Test: `PYTHONPATH=src python3 -m unittest discover -s tests -v`.
+Test: install `alexa_name_sync/requirements.txt` into an isolated CPython 3.12
+environment with `--require-hashes --only-binary=:all:`, then run
+`PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`.

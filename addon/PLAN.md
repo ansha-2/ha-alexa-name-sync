@@ -1,41 +1,42 @@
-# Add-on design — planned, not deployed
+# Runtime architecture — 0.1.0
 
-The application will run in its own Supervisor-managed container. A small Ingress
-UI will show Amazon session status, enrolled devices, pending changes, errors and
-rollback history. No public listener or extra inbound port by default.
+```text
+HA extended registry (ordered aliases) + registry events
+  -> 3s debounce / 5min reconciliation
+  -> explicit stable bindings in private SQLite
+  -> offline planner + preview revision + external drift guard
+  -> serialized writer (15s minimum between requests)
+  -> durable journal BEFORE request
+  -> same endpoint/appliance name read-back + semantic group comparison
+  -> baseline update, or stop automatic writes and request recovery review
+```
 
-## Data path
+The packaged app lives in `alexa_name_sync/`, which is a complete local Supervisor
+build context. Container data is `/data`, not the HA configuration directory.
+SQLite schema version 1 keeps settings, bindings and the capped mutation journal.
+A pending journal record found on restart causes recovery mode. HA app backups
+include the private data; a filesystem restore is separate from an Amazon rename
+rollback. No endpoint deletion, discovery or physical light commands are used.
 
-HA ordered registry aliases → debounced registry reader → confirmed binding →
-offline planner → serialized writer → endpoint read-back → private audit record.
+AlexaPy 1.38.0 and AuthCaptureProxy 1.3.9 provide browser authentication through
+an embedded aiohttp handler behind Ingress. Password/OTP forms are never logged
+or saved. Domain/path-scoped cookies are transferred to the dedicated login and
+account identity must validate before success. The proxy expires after ten minutes.
+Cookie/session data and OAuth refresh state are privately persisted. No existing
+integration session or user-specific prototype is imported.
 
-The first explicit alias must occupy the first position. We do not put machine
-markers into Assist's alias vocabulary. Once enrollment is confirmed, ordinary
-alias edits require no second selection in the add-on.
+Ingress strips its prefix; the proxy handler reconstructs the exact external URL
+for form/action rewriting. The real proxy is exercised with HTTPX's mock transport
+in the synthetic tests. A real HA Ingress + Amazon MFA pilot remains necessary.
+All other control operations are blocked while login is active. Signing in pauses
+automation; cancel closes the proxy and rotates the CSRF token.
 
-## Separation of concerns
+An HA registry event subscriber reconnects with a bounded delay and forces a full
+reconcile. Extended entries preserve raw ordered aliases, including `null` for the
+computed default. Unsupported schemas block writes. There is no HA registry writer.
+Supervisor's token is used only to read Core; no extra Supervisor API permission.
 
-- Registry reader: HA metadata only, no modification to names, IDs or automations.
-- Auth: user enters Amazon password/MFA through a protected browser session.
-- Planner: deterministic, offline, no calls to HA or Amazon.
-- Writer: only the friendly-name mutation for an enrolled smart-home endpoint;
-  no Echo rename, discovery, deletion, enable/disable or physical commands.
-- Audit/rollback: private persistent records, expected-current-name checks.
-- Drift monitor: bounded read-only checks; an external rename is visible and
-  blocks blind enforcement. Authentication failure pauses writes.
-
-## State and security
-
-Use a schema-versioned store for confirmed bindings and mutation history. Session
-cookies, OAuth material and rollback snapshots are credential/private runtime data,
-never Git/Drive attachments. Secret files 0600 and directories0700. Backend routes
-must authorize requests, validate origin and avoid putting tokens in browser URLs
-or responses. Log events/codes, not Amazon response dumps or signed URLs.
-
-HA registry permissions, Ingress login redirects, first-boot credentials and the
-distribution path for a private repository are unresolved integration gates.
-No Dockerfile or manifest is offered yet to avoid presenting the skeleton as an
-installable app. Test-only evidence must be labeled as such.
-
-The existing per-user prototype proved login, rename and voice use as reported
-by its operator; it does not prove this new add-on or future persistence behavior.
+A private Git repository is distributed via a reviewed local source package;
+Supervisor is not given a GitHub token. Source packaging uses an allowlist and
+reproducible timestamps. See `VERIFICATION.md` for actual test/build acceptance,
+and `SECURITY.md` for remaining trust assumptions and race limits.

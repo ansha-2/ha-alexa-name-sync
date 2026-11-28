@@ -1,0 +1,201 @@
+"""Ingress-only control panel. No network ports exposed to the host."""
+import asyncio
+from contextlib import suppress
+import json
+import logging
+import os
+from pathlib import Path
+import secrets
+import signal
+import aiohttp
+from aiohttp import web
+from yarl import URL
+from store import Store
+from ha import HA
+from amazon import Amazon, MARKETS
+from engine import Engine
+
+# Libraries can log credentials, form bodies, cookies and OAuth URLs. Suppress all
+# third-party output, including aiohttp access logs and unexpected traceback text.
+logging.disable(logging.CRITICAL)
+
+
+class Runtime:
+    def __init__(self, store, ha, amazon):
+        self.store, self.ha, self.amazon = store, ha, amazon
+        self.engine = Engine(store, ha, amazon)
+        self.csrf = secrets.token_urlsafe(32)
+        self.error = None
+
+    async def worker(self):
+        while True:
+            try:
+                try:
+                    await asyncio.wait_for(self.ha.dirty.wait(), 300)
+                except asyncio.TimeoutError:
+                    pass
+                await asyncio.sleep(3)
+                self.ha.dirty.clear()
+                if self.amazon.proxy and not self.amazon.authenticating:
+                    await self.amazon.cancel()
+                    self.csrf = secrets.token_urlsafe(32)
+                if self.store.get('auto', False):
+                    await self.engine.apply(automatic=True)
+                    self.amazon.persist_oauth()
+                    self.error = None
+            except Exception:
+                self.store.set('auto', False)
+                self.error = 'sync_stopped_review_connections_and_history'
+
+
+def make_app(runtime, trusted=('172.30.32.2',)):
+    @web.middleware
+    async def guard(request, handler):
+        peer = request.remote
+        if request.path == '/health' and peer in ('127.0.0.1', '::1'):
+            return web.json_response({'status': 'alive'})
+        if peer not in trusted:
+            raise web.HTTPForbidden(text='Ingress required')
+        try:
+            allowed = await runtime.ha.is_admin(request.headers.get('X-Remote-User-Id'))
+        except Exception:
+            raise web.HTTPServiceUnavailable(text='Administrator verification unavailable') from None
+        if not allowed:
+            raise web.HTTPForbidden(text='Known Home Assistant administrator required; reopen the panel')
+        if request.method not in ('GET', 'HEAD'):
+            origin = request.headers.get('Origin', '')
+            if not origin or URL(origin).scheme not in ('http', 'https'):
+                raise web.HTTPForbidden(text='Origin required')
+            # Amazon forms use the proxy's same browser origin, never a foreign site.
+            expected = runtime.amazon.base.origin() if runtime.amazon.authenticating else None
+            if expected and URL(origin).origin() != expected:
+                raise web.HTTPForbidden(text='Origin mismatch')
+            if not request.path.startswith('/amazon/'):
+                if not secrets.compare_digest(request.headers.get('X-CSRF-Token', ''), runtime.csrf):
+                    raise web.HTTPForbidden(text='Reload page')
+        try:
+            if request.path.startswith('/api/') and runtime.amazon.authenticating and request.path not in ('/api/status', '/api/cancel'):
+                raise web.HTTPConflict(text='Complete or cancel authentication first')
+            response = await handler(request)
+        except web.HTTPException:
+            raise
+        except Exception:
+            runtime.error = 'operation_failed_no_automatic_retry'
+            response = web.json_response({'error': runtime.error}, status=409)
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        if not request.path.startswith('/amazon/'):
+            response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
+        return response
+
+    app = web.Application(middlewares=[guard], client_max_size=32768)
+    async def home(request):
+        html = Path(__file__).with_name('index.html').read_text()
+        return web.Response(text=html.replace('__CSRF__', runtime.csrf), content_type='text/html')
+
+    async def status(request):
+        return web.json_response({'amazon': runtime.amazon.valid, 'authenticating': runtime.amazon.authenticating,
+            'ha_connected': runtime.ha.connected, 'auto': runtime.store.get('auto', False),
+            'recovery_required': runtime.store.get('recovery_required', False), 'error': runtime.error,
+            'history': runtime.store.history()[:50]})
+
+    async def preview(request):
+        return web.json_response(await runtime.engine.view())
+
+    async def action(request):
+        data = await request.json()
+        op = request.match_info['op']
+        if op == 'auto' and data.get('enabled') is not True:
+            runtime.store.set('auto', False)
+            return web.json_response({'ok': True})
+        if op == 'login':
+            origin = URL(request.headers['Origin'])
+            prefix = request.headers.get('X-Ingress-Path', '')
+            if not prefix.startswith('/api/hassio_ingress/') or '..' in prefix or '?' in prefix or '#' in prefix:
+                raise ValueError('invalid_ingress_path')
+            base = str(origin.origin()) + prefix.rstrip('/') + '/amazon/'
+            runtime.store.set('auto', False)
+            await runtime.amazon.begin(data['email'], data.get('market', 'amazon.it'), base)
+            return web.json_response({'url': './amazon/'})
+        if op == 'cancel':
+            await runtime.amazon.cancel()
+            runtime.csrf = secrets.token_urlsafe(32)
+            return web.json_response({'reload': True})
+        if op == 'enroll':
+            await runtime.engine.enroll(data['registry_id'], data['endpoint_id'], data['revision'])
+        elif op == 'apply':
+            await runtime.engine.apply(data['revision'])
+        elif op == 'rollback':
+            await runtime.engine.rollback(data['id'])
+        elif op in ('remove', 'resume', 'recovery', 'auto'):
+            async with runtime.engine.lock:
+                view = await runtime.engine.view()
+                if view['revision'] != data['revision']:
+                    raise ValueError('stale_preview')
+                if op == 'remove':
+                    runtime.store.set('bindings', [b for b in view['bindings'] if b['registry_id'] != data['registry_id']])
+                elif op == 'resume':
+                    for b in view['bindings']:
+                        if b['registry_id'] == data['registry_id']:
+                            matches = [e for e in view['endpoints'] if e['endpoint_id'] == b['endpoint_id'] and e['appliance_id'] == b['appliance_id']]
+                            if len(matches) != 1:
+                                raise ValueError('identity_changed')
+                            b.update(observed_name=matches[0]['name'], paused=False)
+                    runtime.store.set('bindings', view['bindings'])
+                elif op == 'recovery':
+                    runtime.store.set('recovery_required', False)
+                else:
+                    if runtime.store.get('recovery_required', False):
+                        raise ValueError('review_recovery_first')
+                    runtime.store.set('auto', data.get('enabled') is True)
+                    runtime.ha.dirty.set()
+        else:
+            raise web.HTTPNotFound()
+        runtime.error = None
+        return web.json_response({'ok': True})
+
+    app.router.add_get('/', home)
+    app.router.add_get('/health', status)
+    app.router.add_get('/api/status', status)
+    app.router.add_get('/api/preview', preview)
+    app.router.add_post('/api/{op}', action)
+    app.router.add_route('*', '/amazon/{tail:.*}', runtime.amazon.handler)
+    return app
+
+
+async def main():
+    os.umask(0o077)
+    store = Store(os.environ.get('DATA_DIR', '/data'))
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
+        ha = HA(session, os.environ.get('SUPERVISOR_TOKEN', ''))
+        amazon = Amazon(store)
+        runtime = Runtime(store, ha, amazon)
+        runner = web.AppRunner(make_app(runtime), access_log=None)
+        await runner.setup()
+        await web.TCPSite(runner, '0.0.0.0', 8099).start()
+        try:
+            await asyncio.wait_for(amazon.restore(), 90)
+        except Exception:
+            runtime.error = 'amazon_reauthentication_required'
+        tasks = [asyncio.create_task(ha.watch()), asyncio.create_task(runtime.worker())]
+        print('service_started', flush=True)
+        try:
+            await stop.wait()
+        finally:
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
+            await runner.cleanup()
+            await amazon.close()
+            store.close()
+
+
+if __name__ == '__main__':
+    asyncio.run(main())
