@@ -1,0 +1,110 @@
+"""Synthetic inputs only: no HOME device IDs or network credentials."""
+from dataclasses import replace
+import unittest
+from ha_alexa_name_sync.planner import (
+    Action, Binding, Entity, Endpoint, plan_all, primary_alias,
+)
+
+ENTITY = Entity("registry-synthetic", "light.living_room", ("Living room light",))
+ENDPOINT = Endpoint("amzn1.alexa.endpoint.synthetic", "appliance-synthetic", "Technical light")
+BINDING = Binding(ENTITY.registry_id, ENDPOINT.endpoint_id, ENDPOINT.appliance_id)
+
+
+class AliasTests(unittest.TestCase):
+    def test_first_alias_only(self):
+        self.assertEqual(primary_alias(("Living room light", "Other name")), "Living room light")
+
+    def test_default_does_not_silently_select_second(self):
+        self.assertIsNone(primary_alias((None, "Living room light")))
+
+    def test_empty(self):
+        for aliases in [(), ("",), ("  ",), (None,)]:
+            self.assertIsNone(primary_alias(aliases))
+
+    def test_whitespace_normalization(self):
+        self.assertEqual(primary_alias((" Living  room light ",)), "Living room light")
+
+    def test_markers_rejected(self):
+        for value in ["Light#", "alexa_name", "Light\nroom", "Light\x00", "a" * 129]:
+            with self.assertRaises(ValueError): primary_alias((value,))
+
+    def test_unordered_input_rejected(self):
+        for value in [{"Lamp", "Light"}, ["Lamp"], "Lamp"]:
+            with self.assertRaises(ValueError): primary_alias(value)
+
+    def test_invalid_type_rejected(self):
+        with self.assertRaises(ValueError): primary_alias((42,))
+
+
+class PlannerTests(unittest.TestCase):
+    def one(self, entity=ENTITY, endpoints=None, bindings=None):
+        return plan_all([entity], [ENDPOINT] if endpoints is None else endpoints,
+                        [BINDING] if bindings is None else bindings)[0]
+
+    def test_rename_plan(self):
+        p = self.one()
+        self.assertEqual(p.action, Action.RENAME)
+        self.assertEqual(p.expected_name, ENDPOINT.name)
+        self.assertEqual(p.desired_name, "Living room light")
+
+    def test_idempotence(self):
+        self.assertEqual(self.one(endpoints=[replace(ENDPOINT, name="Living room light")]).action,
+                         Action.UNCHANGED)
+
+    def test_alias_removal_keeps_name(self):
+        self.assertEqual(self.one(replace(ENTITY, aliases=())).action, Action.NO_ALIAS)
+
+    def test_no_fuzzy_enrollment(self):
+        self.assertEqual(self.one(bindings=[]).reason, "missing_or_ambiguous_binding")
+
+    def test_stale_appliance(self):
+        self.assertEqual(self.one(endpoints=[replace(ENDPOINT, appliance_id="changed")]).reason,
+                         "endpoint_identity_or_type_mismatch")
+
+    def test_missing_endpoint(self):
+        self.assertEqual(self.one(endpoints=[]).reason, "missing_or_ambiguous_endpoint")
+
+    def test_echo_not_a_light(self):
+        self.assertEqual(self.one(endpoints=[replace(ENDPOINT, types=("ECHO",))]).action, Action.BLOCKED)
+
+    def test_collision_casefold(self):
+        other = Endpoint("amzn1.alexa.endpoint.other", "other", "LIVING ROOM LIGHT")
+        self.assertEqual(self.one(endpoints=[ENDPOINT, other]).reason, "existing_name_collision")
+
+    def test_shared_endpoint(self):
+        other = replace(BINDING, registry_id="other-registry")
+        self.assertEqual(self.one(bindings=[BINDING, other]).reason, "endpoint_bound_more_than_once")
+
+    def test_duplicate_binding(self):
+        self.assertEqual(self.one(bindings=[BINDING, BINDING]).action, Action.BLOCKED)
+
+    def test_duplicate_requested_name(self):
+        other = replace(ENTITY, registry_id="other", aliases=("LIVING ROOM LIGHT",))
+        result = plan_all([ENTITY, other], [ENDPOINT], [BINDING])
+        self.assertEqual(result[0].reason, "duplicate_requested_name")
+
+    def test_duplicate_registry(self):
+        self.assertTrue(all(p.action == Action.BLOCKED for p in
+                            plan_all([ENTITY, ENTITY], [ENDPOINT], [BINDING])))
+
+    def test_legacy_id_blocked(self):
+        self.assertEqual(self.one(bindings=[replace(BINDING, endpoint_id="legacy")]).reason,
+                         "invalid_endpoint_identity")
+
+    def test_duplicate_appliance_blocked(self):
+        other = replace(ENDPOINT, endpoint_id="amzn1.alexa.endpoint.duplicate")
+        self.assertEqual(self.one(endpoints=[ENDPOINT, other]).reason, "appliance_identity_ambiguous")
+
+    def test_disabled_or_nonlight(self):
+        for entity in [replace(ENTITY, enabled=False), replace(ENTITY, entity_id="switch.test")]:
+            self.assertEqual(self.one(entity).reason, "entity_outside_pilot_scope")
+
+    def test_inputs_unchanged(self):
+        entities, endpoints, bindings = [ENTITY], [ENDPOINT], [BINDING]
+        before = repr((entities, endpoints, bindings))
+        plan_all(entities, endpoints, bindings)
+        self.assertEqual(repr((entities, endpoints, bindings)), before)
+
+
+if __name__ == "__main__":
+    unittest.main()
