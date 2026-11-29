@@ -101,6 +101,17 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             await self.engine._write(row)
         self.assertFalse(self.amazon.writes)
 
+    async def test_suggestions_are_read_only_and_do_not_create_binding(self):
+        self.ha.entities=[replace(self.ha.entities[0],default_name='Technical Example')]
+        v=await self.engine.view()
+        self.assertEqual(v['suggestions'][RID]['endpoint_id'],EID)
+        self.assertEqual(v['suggestions'][RID]['status'],'unique')
+        self.assertEqual(v['plans'][0]['reason'],'missing_or_ambiguous_binding')
+        self.assertEqual(self.store.get('bindings',[]),[])
+        self.assertEqual(self.store.history(),[])
+        self.assertEqual(await self.engine.apply(v['revision']),0)
+        self.assertFalse(self.amazon.writes)
+
     async def test_scope_change_pauses_auto_and_invalidates_preview(self):
         old=await self.engine.view();self.store.set('auto',True)
         await self.engine.set_scope('voice_bridge')
@@ -356,14 +367,14 @@ class HATests(unittest.IsolatedAsyncioTestCase):
             auth=await ws.receive_json();self.assertEqual(auth['access_token'],'synthetic-token');await ws.send_json({'type':'auth_ok'})
             async for message in ws:
                 row=message.json();commands.append(row['type'])
-                result=[{'entity_id':'light.example'}] if row['type'].endswith('/list') else {'light.example':{'id':RID,'entity_id':'light.example','aliases':[None,'Example'],'disabled_by':None}}
+                result=[{'entity_id':'light.example','attributes':{'friendly_name':'Default lamp','private_attribute':'not exported'}}] if row['type']=='get_states' else [{'entity_id':'light.example'}] if row['type'].endswith('/list') else {'light.example':{'id':RID,'entity_id':'light.example','aliases':[None,'Example'],'disabled_by':None}}
                 await ws.send_json({'id':row['id'],'type':'result','success':True,'result':result})
             return ws
         app=web.Application();app.router.add_get('/ws',handler);server=TestServer(app);await server.start_server()
         try:
             async with aiohttp.ClientSession() as session:
                 ha=HA(session,'synthetic-token',str(server.make_url('/ws')));entities=await ha.snapshot()
-                self.assertEqual(entities[0].aliases,(None,'Example'));self.assertEqual(commands,['config/entity_registry/list','config/entity_registry/get_entries'])
+                self.assertEqual(entities[0].aliases,(None,'Example'));self.assertEqual(entities[0].default_name,'Default lamp');self.assertNotIn('private_attribute',repr(entities[0]));self.assertEqual(commands,['config/entity_registry/list','get_states','config/entity_registry/get_entries'])
         finally: await server.close()
 class AuthTests(unittest.IsolatedAsyncioTestCase):
     async def test_pinned_alexapy_contract(self):

@@ -2,7 +2,7 @@
 from dataclasses import replace
 import unittest
 from ha_alexa_name_sync.planner import (
-    Action, Binding, Entity, Endpoint, plan_all, primary_alias,
+    Action, Binding, Entity, Endpoint, plan_all, primary_alias, suggest_bindings,
 )
 
 ENTITY = Entity("registry-synthetic", "light.living_room", ("Living room light",))
@@ -117,6 +117,51 @@ class PlannerTests(unittest.TestCase):
         before = repr((entities, endpoints, bindings))
         plan_all(entities, endpoints, bindings)
         self.assertEqual(repr((entities, endpoints, bindings)), before)
+
+
+class SuggestionTests(unittest.TestCase):
+    def one(self, entity=None, endpoints=None, bindings=None):
+        e=entity or replace(ENTITY,default_name='Technical light')
+        return suggest_bindings([e],[ENDPOINT] if endpoints is None else endpoints,bindings or []).get(e.registry_id)
+
+    def test_exact_default_case_and_whitespace_normalization(self):
+        self.assertEqual(self.one(replace(ENTITY,default_name=' technical  LIGHT '))['endpoint_id'],ENDPOINT.endpoint_id)
+        self.assertEqual(self.one()['basis'],'ha_default')
+
+    def test_alias_and_legacy_fallback(self):
+        self.assertEqual(self.one(endpoints=[replace(ENDPOINT,name='Living room light')])['basis'],'ha_alias')
+        self.assertEqual(self.one(endpoints=[replace(ENDPOINT,name='Renamed light',legacy_name='Technical light')])['basis'],'alexa_legacy')
+
+    def test_current_name_precedes_legacy(self):
+        other=replace(ENDPOINT,endpoint_id=ENDPOINT.endpoint_id+'other',appliance_id='other',name='New name',legacy_name='Technical light')
+        self.assertEqual(self.one(endpoints=[ENDPOINT,other])['endpoint_id'],ENDPOINT.endpoint_id)
+
+    def test_duplicate_names_and_identity_are_ambiguous(self):
+        for other in [replace(ENDPOINT,endpoint_id=ENDPOINT.endpoint_id+'other',appliance_id='other'),ENDPOINT,replace(ENDPOINT,endpoint_id=ENDPOINT.endpoint_id+'other',name='Other name')]:
+            self.assertEqual(self.one(endpoints=[ENDPOINT,other])['status'],'ambiguous')
+
+    def test_shared_candidate_is_never_selected(self):
+        e=replace(ENTITY,default_name='Technical light');other=replace(e,registry_id='other',entity_id='light.other')
+        result=suggest_bindings([e,other],[ENDPOINT],[])
+        self.assertTrue(all(r['status']=='ambiguous' for r in result.values()))
+
+    def test_no_partial_matching_or_type_guess(self):
+        for name in [None,'Technical','Technical_light','Unrelated name']:
+            self.assertEqual(self.one(replace(ENTITY,default_name=name))['status'],'no_match')
+        self.assertEqual(self.one(endpoints=[replace(ENDPOINT,types=('ECHO',))])['status'],'no_match')
+
+    def test_bound_disabled_outside_and_duplicate_registry_are_not_suggested(self):
+        self.assertIsNone(self.one(bindings=[BINDING]))
+        self.assertIsNone(self.one(replace(ENTITY,enabled=False)))
+        self.assertIsNone(self.one(replace(ENTITY,in_scope=False)))
+        self.assertEqual(suggest_bindings([ENTITY,ENTITY],[ENDPOINT],[]),{})
+        self.assertEqual(self.one(bindings=[replace(BINDING,registry_id='other')])['status'],'no_match')
+
+    def test_no_binding_or_plan_is_created(self):
+        e=replace(ENTITY,default_name='Technical light');eps=[ENDPOINT];bindings=[]
+        self.assertEqual(suggest_bindings([e],eps,bindings)[e.registry_id]['status'],'unique')
+        self.assertEqual(bindings,[])
+        self.assertEqual(plan_all([e],eps,bindings)[0].reason,'missing_or_ambiguous_binding')
 
 
 if __name__ == "__main__":
