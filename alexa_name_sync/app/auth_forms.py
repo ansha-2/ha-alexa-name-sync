@@ -61,4 +61,5 @@ def completion_html(valid, base):
     html = Path(__file__).with_name('completion.html').read_text()
     return (html.replace('__TITLE__', escape(title)).replace('__MESSAGE__', escape(message))
             .replace('__PANEL_URL__', escape(panel, quote=True))
+            .replace('__VALID_JSON__', json.dumps(bool(valid)))
             .replace('__PANEL_JSON__', json.dumps(panel).replace('<', r'\u003c')))

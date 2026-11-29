@@ -1,4 +1,39 @@
-# Security model
+# Sicurezza / Security
+
+## Italiano
+
+Pilota sperimentale, non un'integrazione sottoposta ad audit indipendente. Segnala
+problemi privatamente al proprietario del repository, senza credenziali nelle issue.
+Confine fidato: amministratore HA, Supervisor Ingress e container dedicato. Il
+controllo usa il peer TCP reale e verifica amministratori HA (cache fino a 60 s),
+non la sola visibilità della sidebar. Il token Supervisor ha privilegi amministratore
+ma l'app usa solo letture di registro/utenti: non viene inviato al browser.
+
+POST protetti da CSRF e origine; i moduli Amazon usano un nonce per sessione e
+amministratore, rimosso prima dell'inoltro. La chiave pubblica del link evita cache
+obsolete e non è una credenziale. Errori e risposte non sono memorizzabili in cache.
+Password e OTP non sono salvati. Pagine Amazon eseguono codice upstream nel proxy:
+AlexaPy/AuthCaptureProxy sono dipendenze fidate, non un'integrazione Amazon ufficiale.
+HTTPS da remoto, nessuna esposizione diretta della porta interna. Multipart non
+supportato e rifiutato prima dell'inoltro.
+
+Sessione in /data privato, processo senza privilegi root; niente host network,
+porte host, Docker socket o mount /config. Cookie conservano dominio e path.
+Moduli cancellati dalla memoria applicativa dopo la richiesta e proxy chiuso a
+scadenza; nessuna garanzia di azzeramento forense della RAM Python. Backup HA
+contengono credenziali: vanno protetti. Nessuna cifratura aggiuntiva oltre allo
+storage/backup HA. Lingua salvata nel browser; non è una credenziale.
+
+Rinomine solo su identità associate, con verifica collisioni, gruppi e rilettura;
+filtro ricontrollato prima delle scritture. Storico persistente prima della
+richiesta. Errori esposti limitati a codici noti, mai testo privato Amazon. Esiti
+non verificati bloccano altre scritture; recupero richiede nome/identità/gruppi
+coerenti. Nessun compare-and-swap Amazon: resta un rischio di modifica esterna
+contemporanea. Routine e persistenza richiedono prova reale. Dipendenze congelate
+per ripetibilità, da aggiornare e ritestare per sicurezza. Nessuna licenza scelta.
+
+## English
+
 
 Private pilot, not a promise of an audited integration. Report security issues
 privately to the repository owner; do not include account material in GitHub issues.
@@ -13,7 +48,7 @@ and is never sent to the browser. Protected API writes use POST and a per-proces
 browser-origin header. This supports WebViews/proxies that omit Origin or send
 `null`; an explicit conflicting Origin or cross-site Fetch Metadata is rejected.
 The browser-origin value is callback metadata, never an authentication credential.
-Native Amazon forms require same-origin Origin or Referer. Amazon browser
+Native Amazon forms require a session synchronizer nonce; Origin/Referer are additional checks when present. Amazon browser
 forms are confined to the short-lived authenticated proxy route; other privileged
 operations are blocked during login. No arbitrary session upload/import is offered.
 
@@ -43,7 +78,7 @@ results; no infinite correction loop is implemented. Routines need live acceptan
 
 Dependencies and base are pinned for repeatability, not permanently frozen for
 security. Review updates and rerun tests before updating the lock/digest. License
-selection, a public distribution channel and automatic update CI are not enabled.
+selection and automatic update CI are not enabled; the source repository is public.
 
 ### Proxied login forms
 

@@ -1,0 +1,2 @@
+// In-page confirmation: never depends on browser confirm() or WebView dialogs.
+export function createConfirmation(show,hide){let pending=null;return{active:()=>pending!==null,ask(message,cancelled){if(pending)return Promise.reject(Error('confirmation_already_open'));return new Promise((resolve,reject)=>{pending={resolve,reject,cancelled};show(message)})},respond(accepted){if(!pending)return;const current=pending;pending=null;hide();if(accepted)current.resolve(true);else current.reject(Error(current.cancelled))}}}

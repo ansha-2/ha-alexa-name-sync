@@ -9,6 +9,7 @@ from pathlib import Path
 from aiohttp import web
 from yarl import URL
 from alexapy import AlexaAPI, AlexaLogin, AlexaProxy
+from alexapy.const import GQL_SET_ENDPOINT_FRIENDLY_NAME
 from planner import Endpoint
 from auth_forms import FIELD, HEADER, protect_html, StripFormToken, completion_html
 
@@ -210,7 +211,27 @@ class Amazon:
 
     async def rename(self, eid, name):
         await self.require()
-        return await AlexaAPI.set_endpoint_friendly_name(self.login, eid, name)
+        reply = await AlexaAPI._static_request('post', self.login, '/nexus/v1/graphql',
+            data={'query': GQL_SET_ENDPOINT_FRIENDLY_NAME, 'variables': {'input': {'endpointId': eid, 'friendlyName': name}}}, with_status=True)
+        response = reply[1] if isinstance(reply, tuple) else reply
+        if response is None:
+            raise ValueError('amazon_write_unavailable')
+        if response.status >= 400:
+            status = response.status if response.status in (400, 401, 403, 429, 500, 502, 503) else 500
+            raise ValueError('amazon_write_http_' + str(status))
+        try:
+            body = await response.json(content_type=None)
+        except Exception:
+            raise ValueError('amazon_write_unavailable') from None
+        if not isinstance(body, dict):
+            raise ValueError('amazon_write_unavailable')
+        if body.get('errors'):
+            errors = body['errors']
+            if isinstance(errors, list) and any('Cannot query field' in str(e.get('message', '')) for e in errors if isinstance(e, dict)):
+                raise ValueError('amazon_schema_unsupported')
+            raise ValueError('amazon_write_rejected')
+        result = body.get('data')
+        return isinstance(result, dict) and isinstance(result.get('setEndpointFriendlyName'), dict)
 
     async def close(self):
         if self.login and self.valid:

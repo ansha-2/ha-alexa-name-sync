@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import hashlib
 import json
+from errors import safe_error
 from planner import Binding, Action, plan_all, normalized, primary_alias
 
 
@@ -78,6 +79,7 @@ class Engine:
             v = await self.view()
             if revision is not None and revision != v['revision']:
                 raise ValueError('stale_preview')
+            verified = 0
             # Each write rechecks the full HA+Amazon snapshot, identity and collisions.
             for initial in v['plans']:
                 if initial['action'] != Action.RENAME:
@@ -87,6 +89,8 @@ class Engine:
                 if row != initial:
                     raise ValueError('concurrent_change')
                 await self._write(row)
+                verified += 1
+            return verified
 
     async def _write(self, row, rollback_of=None):
         now = asyncio.get_running_loop().time()
@@ -130,13 +134,41 @@ class Engine:
                     b['observed_name'] = row['desired_name']
                     b['paused'] = bool(rollback_of)  # rollback must not immediately reapply alias
             self.store.set('bindings', bindings)
-        except BaseException:
+        except BaseException as error:
             entry['status'] = 'uncertain'
+            entry['error'] = safe_error(error)
             self.store.set('auto', False)
             self.store.set('recovery_required', True)
             raise
         finally:
             self.store.record(entry)
+
+    async def review_recovery(self, view):
+        """Caller holds the engine lock. Verify identity/name/groups before clearing."""
+        pending = [r for r in self.store.history() if r['status'] in ('uncertain', 'uncertain_restart', 'pending')]
+        current_groups = group_signature(await self.amazon.groups()) if pending else []
+        updates = []
+        bindings = view['bindings']
+        for row in pending:
+            matches = [e for e in view['endpoints'] if e['endpoint_id'] == row.get('endpoint_id') and e['appliance_id'] == row.get('appliance_id')]
+            if len(matches) != 1 or json.dumps(current_groups) != json.dumps(row.get('groups')):
+                raise ValueError('recovery_unresolved')
+            name = matches[0]['name']
+            if name == row['expected_name']:
+                status = 'verified_not_applied'
+            elif name == row['desired_name']:
+                status = 'verified_after_review'
+                for binding in bindings:
+                    if binding['registry_id'] == row['registry_id']:
+                        binding.update(observed_name=name, paused=True)
+            else:
+                raise ValueError('recovery_unresolved')
+            updates.append(dict(row, status=status, reviewed_utc=datetime.now(timezone.utc).isoformat()))
+        for row in updates:
+            self.store.record(row)
+        self.store.set('bindings', bindings)
+        self.store.set('auto', False)
+        self.store.set('recovery_required', False)
 
     async def rollback(self, journal_id):
         async with self.lock:

@@ -14,6 +14,7 @@ from store import Store
 from ha import HA
 from amazon import Amazon, MARKETS
 from engine import Engine
+from errors import safe_error
 
 # Libraries can log credentials, form bodies, cookies and OAuth URLs. Suppress all
 # third-party output, including aiohttp access logs and unexpected traceback text.
@@ -124,8 +125,8 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             response = await handler(request)
         except web.HTTPException:
             raise
-        except Exception:
-            runtime.error = 'operation_failed_no_automatic_retry'
+        except Exception as error:
+            runtime.error = safe_error(error)
             response = web.json_response({'error': runtime.error}, status=409)
         response.headers['Cache-Control'] = 'no-store'
         response.headers.setdefault('Referrer-Policy', 'strict-origin' if request.path.startswith('/amazon/') else 'no-referrer')
@@ -173,7 +174,9 @@ def make_app(runtime, trusted=('172.30.32.2',)):
         elif op == 'enroll':
             await runtime.engine.enroll(data['registry_id'], data['endpoint_id'], data['revision'])
         elif op == 'apply':
-            await runtime.engine.apply(data['revision'])
+            verified = await runtime.engine.apply(data['revision'])
+            runtime.error = None
+            return web.json_response({'ok': True, 'verified': verified})
         elif op == 'rollback':
             await runtime.engine.rollback(data['id'])
         elif op in ('remove', 'resume', 'recovery', 'auto'):
@@ -192,7 +195,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
                             b.update(observed_name=matches[0]['name'], paused=False)
                     runtime.store.set('bindings', view['bindings'])
                 elif op == 'recovery':
-                    runtime.store.set('recovery_required', False)
+                    await runtime.engine.review_recovery(view)
                 else:
                     if runtime.store.get('recovery_required', False):
                         raise ValueError('review_recovery_first')
@@ -205,6 +208,12 @@ def make_app(runtime, trusted=('172.30.32.2',)):
 
     app.router.add_get('/', home)
     app.router.add_get('/health', status)
+    async def script(request):
+        name = request.match_info['name']
+        if name not in ('ui.mjs', 'i18n.mjs', 'confirmation.mjs'):
+            raise web.HTTPNotFound()
+        return web.Response(text=Path(__file__).with_name(name).read_text(), content_type='text/javascript')
+    app.router.add_get(r'/{name:ui\.mjs|i18n\.mjs|confirmation\.mjs}', script)
     app.router.add_get('/api/status', status)
     async def labels(request):
         return web.json_response(await runtime.ha.labels())
