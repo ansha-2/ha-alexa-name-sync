@@ -140,3 +140,11 @@ state. Callback codes never appear in generated content. Node verifies JavaScrip
 syntax, history cleanup, and panel fallback when close is allowed or throws.
 Actual mobile-window acceptance remains a user check. No credentials or real
 device writes are used by these tests.
+
+## 0.1.4 expired-tab recovery — 2026-11-29
+
+Regression coverage adds completed-page reload, stale callback URL, expired POST
+without replay, restart without in-memory base and malicious redirect targets.
+All inactive auth routes return a local 303 to Ingress panel; unknown/invalid
+Ingress prefixes fall back to HA root. No upstream traffic or login starts occur.
+Panel refreshes local status while authenticating and on visibility/focus return.
