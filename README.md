@@ -3,10 +3,10 @@
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.1 pilot: source package ready for local installation.** Synthetic integration
-tests cover the runtime and browser proxy. A real Supervisor installation and
-Amazon/MFA/persistence pilot are separate acceptance checks; see `VERIFICATION.md`.
-No production installation or Amazon rename is performed by developing this repo.
+**0.1.1 experimental pilot, installable from the HA Store repository.** Synthetic
+tests cover runtime and browser proxy; actual Supervisor installation, HA registry
+access and Ingress protection have also been checked. Amazon/MFA, voice and name
+persistence remain separate acceptance checks; see `VERIFICATION.md`.
 
 ## Use
 
@@ -44,7 +44,7 @@ writes; routine behavior and bridge persistence require the real pilot.
 
 ## Installation and updates
 
-After this repository is public and the reviewed code is on `main`, add:
+Add this public repository in Home Assistant:
 
 ```text
 https://github.com/ansha-2/ha-alexa-name-sync
@@ -61,7 +61,7 @@ Sign in again in the repository app; do not move cookies through Git or source
 archives. Keep the local app until the new one passes its pilot, then remove it
 when no longer needed. Do not run both automatic writers concurrently.
 
-If the repository is still private, use the local source folder described in
+For an alternative local source installation, follow
 `alexa_name_sync/DOCS.md`. `python3 tools/package.py` makes an allowlisted source-only
 tar in `dist/`. Neither installation path stores private state in this repository.
 
