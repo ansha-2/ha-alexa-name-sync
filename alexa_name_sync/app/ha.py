@@ -65,6 +65,11 @@ class HA:
                     raise ValueError('ha_registry_unavailable')
                 return result['result']
             rows = await command('config/entity_registry/list')
+            states = await command('get_states')
+            if not isinstance(states, list):
+                raise ValueError('ha_states_schema_unsupported')
+            names = {s['entity_id']: s.get('attributes', {}).get('friendly_name')
+                     for s in states if isinstance(s, dict) and isinstance(s.get('entity_id'), str)}
             ids = [r['entity_id'] for r in rows if r['entity_id'].split('.')[0] in SUPPORTED_DOMAINS]
             result = []
             for start in range(0, len(ids), 100):
@@ -78,7 +83,7 @@ class HA:
                     labels = row.get('labels', [])
                     if not isinstance(labels, list) or any(not isinstance(label, str) for label in labels):
                         raise ValueError('ha_labels_schema_unsupported')
-                    result.append(Entity(row['id'], row['entity_id'], tuple(aliases), row.get('disabled_by') is None, tuple(labels), device_class=row.get('device_class') or row.get('original_device_class')))
+                    result.append(Entity(row['id'], row['entity_id'], tuple(aliases), row.get('disabled_by') is None, tuple(labels), device_class=row.get('device_class') or row.get('original_device_class'), default_name=names.get(row['entity_id']) if isinstance(names.get(row['entity_id']), str) else None))
             return result
 
     async def watch(self):

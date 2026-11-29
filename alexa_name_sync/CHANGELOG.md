@@ -1,3 +1,10 @@
+# 0.1.14
+
+- Suggest compatible unbound Alexa devices by unique HA default/primary-alias name match.
+- Explicit legacy-name fallback, ambiguity handling and blank selection when no unique candidate.
+- Manual choices persist per entity; confirmation remains required.
+- Read HA friendly names without exposing full states in preview. No automatic enrollment.
+
 # 0.1.13
 
 - Compact expandable device rows, with name/status first and controls inside details.

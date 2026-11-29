@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from errors import safe_error
-from planner import Binding, Action, plan_all, normalized, primary_alias, compatible, compatible_types
+from planner import Binding, Action, plan_all, normalized, primary_alias, compatible, compatible_types, suggest_bindings
 
 
 def group_signature(groups):
@@ -48,6 +48,7 @@ class Engine:
         snapshot['revision'] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         # Display-only catalog: excluded entities never enter plans or the revision.
         snapshot['excluded_entities'] = excluded
+        snapshot['suggestions'] = suggest_bindings(entities, endpoints, [Binding(b['registry_id'], b['endpoint_id'], b['appliance_id']) for b in bindings])
         return snapshot
 
     async def set_scope(self, label):

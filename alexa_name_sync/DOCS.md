@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.13
+# Alexa Name Sync 0.1.14
 
 [Italiano](#italiano) · [English](#english)
 
@@ -261,3 +261,23 @@ HA identity, reason and actions. Count filters affect display only. The binding
 shortcut selects the entity in settings without creating a binding or rename.
 Display pages contain at most 20 rows; Apply still confirms every preview rename
 including hidden pages. Advanced synchronization and history are collapsible.
+
+## 0.1.14 · Suggested bindings / Associazioni suggerite
+
+IT: Il selettore propone un candidato solo per corrispondenza univoca del nome
+predefinito HA o alias principale con un endpoint Alexa compatibile, non associato.
+Prima si confronta il nome attuale Alexa; il nome legacy viene usato come fallback
+e segnalato. Mai corrispondenze parziali o approssimate. Nomi ambigui, identità
+duplicate e candidati condivisi da più entità non vengono preselezionati. Puoi
+cambiare scelta; la scelta manuale resta per quell’entità. Occorre confermare
+l’associazione; il suggerimento non salva nulla e non rinomina. Alias e controlli
+di identità/tipo/collisioni/rilettura rimangono invariati. Il nome HA è letto da
+friendly_name dello stato corrente; gli altri attributi non sono esportati.
+
+EN: The selector suggests only a unique compatible unbound Alexa endpoint matching
+the HA default name or primary alias. Current Alexa names take precedence; legacy
+names are a labelled fallback. No partial or fuzzy matching. Ambiguous/shared
+candidates and duplicate identities are not selected. Manual choices persist per
+entity. Explicit enrollment confirmation is still required; suggestions never
+create bindings or rename devices. HA names come from current friendly_name; full
+state attributes are not included in preview. Writer safeguards remain unchanged.

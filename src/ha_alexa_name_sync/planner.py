@@ -20,6 +20,7 @@ class Entity:
     labels: tuple[str, ...] = ()
     in_scope: bool = True
     device_class: str | None = None
+    default_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -170,4 +171,55 @@ def plan_all(entities: list[Entity], endpoints: list[Endpoint],
         result.append(Plan(rid, action, "same_name" if action == Action.UNCHANGED
                            else "verified_binding", endpoint.endpoint_id,
                            endpoint.name, target))
+    return result
+
+
+def suggest_bindings(entities: list[Entity], endpoints: list[Endpoint],
+                     bindings: list[Binding]) -> dict[str, dict]:
+    """Read-only name candidates. A suggestion is never a binding or write plan."""
+    bound_entities = {b.registry_id for b in bindings}
+    bound_endpoints = {b.endpoint_id for b in bindings}
+    choices = {}
+    for entity in entities:
+        if not entity.registry_id or sum(e.registry_id == entity.registry_id for e in entities) != 1 or not entity.in_scope or not entity.enabled or not compatible_types(entity) or entity.registry_id in bound_entities:
+            continue
+        names = []
+        if isinstance(entity.default_name, str) and entity.default_name.strip():
+            names.append(('ha_default', normalized(entity.default_name)))
+        try:
+            alias = primary_alias(entity.aliases)
+        except ValueError:
+            alias = None
+        if alias:
+            names.append(('ha_alias', normalized(alias)))
+        candidates = []
+        # Prefer current Alexa names; legacy names are explicitly identified.
+        for legacy in (False, True):
+            for basis, name in names:
+                found = [ep for ep in endpoints if ep.endpoint_id not in bound_endpoints
+                         and compatible(entity, ep)
+                         and isinstance(ep.legacy_name if legacy else ep.name, str)
+                         and normalized(ep.legacy_name if legacy else ep.name) == name]
+                if found:
+                    candidates = [(ep, 'alexa_legacy' if legacy else basis) for ep in found]
+                    break
+            if candidates:
+                break
+        choices[entity.registry_id] = candidates
+    result = {}
+    for rid, candidates in choices.items():
+        if not candidates:
+            result[rid] = {'status': 'no_match'}
+            continue
+        ep, basis = candidates[0]
+        shared = sum(any(other.endpoint_id == ep.endpoint_id for other, _ in options)
+                     for options in choices.values())
+        valid_identity = (ep.endpoint_id.startswith('amzn1.alexa.endpoint') and bool(ep.appliance_id)
+                          and sum(other.endpoint_id == ep.endpoint_id for other in endpoints) == 1
+                          and sum(other.appliance_id == ep.appliance_id for other in endpoints) == 1)
+        if len(candidates) != 1 or shared != 1 or not valid_identity:
+            result[rid] = {'status': 'ambiguous'}
+        else:
+            result[rid] = {'status': 'unique', 'endpoint_id': ep.endpoint_id,
+                           'name': ep.name, 'basis': basis}
     return result
