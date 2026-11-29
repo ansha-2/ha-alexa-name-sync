@@ -131,6 +131,32 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
         for value in ('https://foreign.invalid','//foreign.invalid','/api/hassio_ingress/../foreign','/api/hassio_ingress/a?secret=synthetic'):
             r=await self.client.get('/amazon/done',headers={'X-Ingress-Path':value},allow_redirects=False)
             self.assertEqual(r.status,303);self.assertEqual(r.headers['Location'],'/')
+    async def test_live_auth_link_bypasses_cache_and_key_not_forwarded(self):
+        state=await (await self.client.get('/api/status')).json()
+        self.assertEqual(state['auth_url'],self.amazon.auth_url)
+        self.assertIn('_ha_flow=',state['auth_url'])
+        r=await self.client.get('/'+state['auth_url'].removeprefix('./'),headers={'Sec-Fetch-Mode':'navigate'})
+        self.assertEqual(r.status,200)
+        self.assertNotIn('_ha_flow',str(self.requests[-1].url))
+        self.assertEqual(r.headers['Cache-Control'],'no-store')
+    async def test_old_attempt_link_rejected_without_upstream(self):
+        count=len(self.requests)
+        r=await self.client.get('/amazon/?_ha_flow=older-attempt',allow_redirects=False)
+        self.assertEqual(r.status,303);self.assertEqual(len(self.requests),count)
+        self.assertTrue(self.amazon.authenticating)
+    async def test_errors_cannot_be_cached(self):
+        for response in (await self.client.post('/amazon/ap/signin',data={'password':'synthetic'}),
+                         await self.client.post('/api/login',json={}),
+                         await self.client.get('/',headers={'X-Remote-User-Id':'unknown'})):
+            self.assertEqual(response.status,403)
+            self.assertEqual(response.headers['Cache-Control'],'no-store')
+            self.assertEqual(response.headers['Pragma'],'no-cache')
+            self.assertEqual(response.headers['Expires'],'0')
+    async def test_login_cache_key_changes_on_new_attempt(self):
+        previous=self.amazon.auth_url
+        await self.amazon.begin('example@example.invalid','amazon.it',self.base)
+        self.assertNotEqual(previous,self.amazon.auth_url)
+        await self.amazon.cancel();self.assertIsNone(self.amazon.auth_url)
     async def test_multipart_fails_closed(self):
         from aiohttp import FormData
         token=await self.form();count=len(self.requests)

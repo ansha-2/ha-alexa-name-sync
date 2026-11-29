@@ -28,6 +28,7 @@ class FakeHA:
     async def snapshot(self): return self.entities[:]
     async def is_admin(self,user_id): return user_id=="user-example"
 class FakeAmazon:
+    auth_url="./amazon/?_ha_flow=synthetic-cache-key"
     def __init__(self):
         self.endpoints=[Endpoint(EID,'appliance-example','Technical Example')]
         self.writes=[];self.valid=True;self.authenticating=False;self.proxy=None;self.base=None

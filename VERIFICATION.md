@@ -148,3 +148,12 @@ without replay, restart without in-memory base and malicious redirect targets.
 All inactive auth routes return a local 303 to Ingress panel; unknown/invalid
 Ingress prefixes fall back to HA root. No upstream traffic or login starts occur.
 Panel refreshes local status while authenticating and on visibility/focus return.
+
+## 0.1.5 cached auth-error recovery — 2026-11-29
+
+Login entry URL now carries a new public cache key per attempt; the server strips
+it before forwarding. Tests cover live status URL, changed attempt identity,
+older-attempt rejection and no-cache headers on native-form/API/admin errors.
+The earlier bare 410 bypassed the guard's post-handler no-store header. Browser
+cache reuse is a plausible cause of the reported old text, not directly observed
+on the user's phone. No-cache middleware now covers all HTTP exception paths.
