@@ -4,7 +4,7 @@
 
 ## Italiano
 
-Add-on sperimentale **0.1.16** per sincronizzare il **primo alias ordinato** di
+Add-on sperimentale **0.1.17** per sincronizzare il **primo alias ordinato** di
 un'entità Home Assistant con il nome del dispositivo esposto su Alexa. Nome tecnico,
 entity_id e dispositivo HA rimangono invariati. Interfaccia e guida Italiano/English.
 
@@ -52,7 +52,7 @@ Le API Amazon non sono ufficiali. Nessuna licenza open source ancora scelta.
 
 ## English
 
-Experimental **0.1.16** Home Assistant add-on synchronizing the **first ordered
+Experimental **0.1.17** Home Assistant add-on synchronizing the **first ordered
 entity alias** to an Alexa endpoint name. HA names, entity IDs and devices remain
 unchanged. Add the public repository URL above to the HA Store and install
 **Alexa Name Sync**. Open as an administrator, sign in through the dedicated
@@ -114,6 +114,7 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 node tests/test_ui.mjs
 node tests/test_ui_flow.mjs
 node tests/test_ui_manual_mapping.mjs
+node tests/test_ui_navigation.mjs
 python3 tools/package.py
 ```
 
@@ -136,7 +137,7 @@ name, invalid alias, name collision, occupied identity or manual exclusion. A lo
 block does not stop valid entities; an unverified write pauses global automation.
 
 
-## 0.1.16 · Manual mapping for exceptions / Associazione delle eccezioni
+## 0.1.17 · Manual mapping for exceptions / Associazione delle eccezioni
 
 IT: In “Blocchi ed eccezioni” e nelle schede non associate, il selettore mostra solo
 endpoint Alexa compatibili e liberi. Puoi scegliere e confermare direttamente;
@@ -164,3 +165,28 @@ on the next cycle. Stale revisions are rejected server-side: refresh and review.
 The initial manual shortlist uses exact current/legacy HA names or aliases only.
 An explicit “Browse all compatible devices” action exposes other typed candidates
 with an identity warning. This presentation shortlist never creates automatic bindings.
+
+## 0.1.17 · Navigazione / Navigation
+
+IT: Menu per funzione: **Dispositivi**, **Blocchi ed eccezioni**,
+**Sincronizzazione**, **Connessioni**, **Cronologia**. Barra superiore su PC,
+selettore di sezione su smartphone. Stati Amazon/HA/automatico sempre visibili.
+Le eccezioni mostrano un conteggio nel menu desktop. Dispositivi contiene ricerca,
+filtri, anteprima, Apply e associazione avanzata; Sincronizzazione contiene
+attivazione/pausa, filtro HA e recupero. La cronologia ha un collegamento al recupero.
+La sezione scelta viene ricordata nello stesso browser. Un accesso mancante o in
+corso apre Connessioni all’ingresso nel pannello. Passare fra sezioni non esegue
+richieste API e conserva scelte e filtri nella pagina; non conferma operazioni.
+Navigazione con tastiera e titoli focalizzabili; senza JavaScript le sezioni restano
+leggibili. Lingua e contenuti IT/EN. Nessuna modifica al motore di sincronizzazione.
+
+EN: Function-based pages: **Devices**, **Blocks and exceptions**,
+**Synchronization**, **Connections**, **History**. Desktop top navigation and a
+native section selector on phones. Amazon/HA/automatic status stays visible.
+Desktop navigation shows an exception count. Devices contains search, filters,
+preview, Apply and advanced binding. Synchronization contains enable/pause, HA
+scope and recovery. History links back to recovery. The browser remembers the
+selected page; missing/pending sign-in opens Connections when the panel starts.
+Switching pages sends no API request, keeps in-page selections/filters and never
+confirms operations. Keyboard-accessible controls and focusable headings. Without
+JavaScript all pages remain readable. No synchronization-engine change.

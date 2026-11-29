@@ -1,5 +1,5 @@
 import assert from'node:assert/strict';import fs from'node:fs';
-class El{constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.dataset={};this.value='';this.children=[];this.hidden=false;this.disabled=false;this.textContent=''}append(...e){this.children.push(...e)}replaceChildren(...e){this.children=e}focus(){}checkValidity(){return true}}
+class El{constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.dataset={};this.value='';this.children=[];this.hidden=false;this.disabled=false;this.textContent=''}append(...e){this.children.push(...e)}replaceChildren(...e){this.children=e}setAttribute(k,v){this[k]=v}removeAttribute(k){delete this[k]}focus(){}checkValidity(){return true}}
 const html=fs.readFileSync(new URL('../alexa_name_sync/app/index.html',import.meta.url),'utf8'),els=new Map(),translated=[];
 for(const match of html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"[^>]*>/g)){const e=new El(match[1],match[2]);const key=match[0].match(/data-i18n="([^"]+)"/);if(key){e.dataset.i18n=key[1];translated.push(e)}els.set(e.id,e)}
 for(const[,key]of html.matchAll(/data-i18n="([^"]+)"/g))if(!translated.some(e=>e.dataset.i18n===key)){const e=new El();e.dataset.i18n=key;translated.push(e)}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 class El {
  constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.dataset={};this.value='';this.children=[];this.hidden=false;this.disabled=false;this.textContent=''}
- append(...children){this.children.push(...children)} replaceChildren(...children){this.children=children} focus(){} checkValidity(){return true}
+ append(...children){this.children.push(...children)} replaceChildren(...children){this.children=children} setAttribute(k,v){this[k]=v} removeAttribute(k){delete this[k]} focus(){} checkValidity(){return true}
 }
 const html=fs.readFileSync(new URL('../alexa_name_sync/app/index.html',import.meta.url),'utf8'),els=new Map(),translated=[];
 for(const match of html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"[^>]*>/g)){const el=new El(match[1],match[2]);const key=match[0].match(/data-i18n="([^"]+)"/);if(key){el.dataset.i18n=key[1];translated.push(el)}els.set(el.id,el)}

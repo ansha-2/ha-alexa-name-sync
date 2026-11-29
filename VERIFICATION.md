@@ -316,3 +316,13 @@ no guessed shortlists, cancel zero requests, one confirmed simulated enrollment,
 and stale rejection. No page errors or horizontal overflow. No real enrollment or
 Amazon rename is implied by these UI tests. Prior 141 Python PASS evidence belongs
 to 0.1.15; it is not presented as a new run for this UI-only change.
+
+## 0.1.17 · Function-based navigation
+
+Five pages with responsive desktop/mobile navigation, remembered local page,
+shared status overview, exception count, cross-page binding/recovery shortcuts.
+UI navigation tests and existing confirmation/manual mapping regressions run
+against synthetic data. Page changes make zero API calls and keep form selections.
+Browser and runtime deployment results belong to the private acceptance report;
+no real-device voice, physical switching or new Amazon rename acceptance implied.
+Python runtime differs only in the explicit static-module allowlist.

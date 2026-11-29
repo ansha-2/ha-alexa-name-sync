@@ -220,10 +220,10 @@ def make_app(runtime, trusted=('172.30.32.2',)):
     app.router.add_get('/health', status)
     async def script(request):
         name = request.match_info['name']
-        if name not in ('ui.mjs', 'i18n.mjs', 'confirmation.mjs'):
+        if name not in ('ui.mjs', 'i18n.mjs', 'confirmation.mjs', 'navigation.mjs'):
             raise web.HTTPNotFound()
         return web.Response(text=Path(__file__).with_name(name).read_text(), content_type='text/javascript')
-    app.router.add_get(r'/{name:ui\.mjs|i18n\.mjs|confirmation\.mjs}', script)
+    app.router.add_get(r'/{name:ui\.mjs|i18n\.mjs|confirmation\.mjs|navigation\.mjs}', script)
     app.router.add_get('/api/status', status)
     async def labels(request):
         return web.json_response(await runtime.ha.labels())
