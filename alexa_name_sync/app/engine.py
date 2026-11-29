@@ -111,7 +111,7 @@ class Engine:
             raise ValueError('concurrent_endpoint_change')
         if any(e.endpoint_id != row['endpoint_id'] and normalized(e.name) == normalized(row['desired_name']) for e in eps):
             raise ValueError('name_collision')
-        entry = self.store.prepare(dict(row, appliance_id=binding['appliance_id'], groups=before,
+        entry = self.store.prepare(dict(row, appliance_id=binding['appliance_id'], groups=before, name_source=matches[0].name_source,
             rollback_of=rollback_of, utc=datetime.now(timezone.utc).isoformat()))
         try:
             self.last_write = asyncio.get_running_loop().time()
@@ -141,6 +141,9 @@ class Engine:
             self.store.set('recovery_required', True)
             raise
         finally:
+            receipt = getattr(self.amazon, 'last_write_receipt', None)
+            if isinstance(receipt, dict):
+                entry['mutation_receipt'] = receipt
             self.store.record(entry)
 
     async def review_recovery(self, view):
@@ -163,7 +166,7 @@ class Engine:
                         binding.update(observed_name=name, paused=True)
             else:
                 raise ValueError('recovery_unresolved')
-            updates.append(dict(row, status=status, reviewed_utc=datetime.now(timezone.utc).isoformat()))
+            updates.append(dict(row, status=status, reviewed_name_source=matches[0].get('name_source', 'legacy'), reviewed_utc=datetime.now(timezone.utc).isoformat()))
         for row in updates:
             self.store.record(row)
         self.store.set('bindings', bindings)

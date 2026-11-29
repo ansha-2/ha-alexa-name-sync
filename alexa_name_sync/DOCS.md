@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.7
+# Alexa Name Sync 0.1.8
 
 [Italiano](#italiano) · [English](#english)
 
@@ -67,7 +67,7 @@ delle rinomine. Solo **Conferma** invia la richiesta; **Annulla** ed Esc non scr
 Non dipende dalle finestre `confirm()` del browser. Al termine viene mostrato il
 numero di rinomine verificate. Senza modifiche Apply è disabilitato.
 
-L'anteprima deve essere ancora valida. Il nome è riletto sullo stesso endpoint e
+L'anteprima deve essere ancora valida. Il nome principale Alexa è riletto sullo stesso endpoint e
 applianceId; identità, collisioni e gruppi sono controllati prima e dopo. Un esito
 non verificato mette auto in pausa e blocca ulteriori scritture. Non ripetere Apply
 alla cieca: controlla lo storico e usa **Verifica e chiudi il recupero**. Il recupero
@@ -98,6 +98,9 @@ Per tornare a una versione precedente usa un backup protetto del solo add-on,
 verificato prima dell'aggiornamento. Non avviare insieme la copia ripristinata e
 un'altra copia con sincronizzazione attiva. Lo storico ha un limite di 1000 voci:
 quando pieno, esporta e verifica prima di continuare; non viene cancellato da solo.
+
+Quando disponibili, i nomi principali dell’endpoint Alexa prevalgono sui nomi
+legacy di compatibilità, che possono essere obsoleti. La fonte viene registrata.
 
 ## English
 
@@ -160,7 +163,8 @@ Only **Confirm** sends the request; **Cancel** and Escape cause no writes. Brows
 `confirm()` dialogs are not used. Success reports the count of verified renames;
 Apply is disabled when there are no changes.
 
-Preview revision must still match. Identity, name collisions and groups are checked
+The primary Alexa endpoint name is used when supported; its legacy compatibility
+name is retained for comparison. Preview revision must still match. Identity, name collisions and groups are checked
 before and after; read-back uses the same endpoint and applianceId. Unverified
 outcomes pause auto and block further writes. Do not blindly retry: review history
 and use **Verify and close recovery**. Recovery verifies identity, name and groups;

@@ -348,10 +348,26 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
     async def test_rename_requires_mutation_result(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(d);amazon=Amazon(store);amazon.valid=True;amazon.login=SimpleNamespace()
-            response=SimpleNamespace(status=200,json=AsyncMock(return_value={'data':{'setEndpointFriendlyName':{'endpoint':{'id':'synthetic'}}}}))
+            response=SimpleNamespace(status=200,json=AsyncMock(return_value={'data':{'setEndpointFriendlyName':{'endpoint':{'id':'amzn1.alexa.endpoint.synthetic','friendlyName':'Human Light'}}}}))
             with patch.object(AlexaAPI,'_static_request',AsyncMock(return_value=response)):
                 self.assertTrue(await amazon.rename('amzn1.alexa.endpoint.synthetic','Human Light'))
             store.close()
+    async def test_inventory_uses_primary_name_over_legacy(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d);amazon=Amazon(store);amazon.valid=True;amazon.login=SimpleNamespace()
+            row={'id':'amzn1.alexa.endpoint.synthetic','friendlyName':'Human name','legacyAppliance':{'applianceId':'legacy-synthetic','friendlyName':'Technical name','applianceTypes':['LIGHT']}}
+            response=SimpleNamespace(json=AsyncMock(return_value={'data':{'endpoints':{'items':[row]}}}))
+            with patch.object(AlexaAPI,'_static_request',AsyncMock(return_value=response)):
+                result=await amazon.inventory()
+            self.assertEqual(result[0].name,'Human name');self.assertEqual(result[0].name_source,'endpoint');self.assertEqual(result[0].legacy_name,'Technical name');store.close()
+    async def test_inventory_falls_back_when_primary_query_unsupported(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d);amazon=Amazon(store);amazon.valid=True;amazon.login=SimpleNamespace()
+            row={'id':'amzn1.alexa.endpoint.synthetic','legacyAppliance':{'applianceId':'legacy-synthetic','friendlyName':'Legacy name','applianceTypes':['LIGHT']}}
+            response=SimpleNamespace(json=AsyncMock(return_value={'errors':[{'message':'unsupported synthetic field'}]}))
+            with patch.object(AlexaAPI,'_static_request',AsyncMock(return_value=response)),patch.object(AlexaAPI,'get_devices_gql',AsyncMock(return_value=[row])):
+                result=await amazon.inventory()
+            self.assertEqual(result[0].name,'Legacy name');self.assertEqual(result[0].name_source,'legacy');store.close()
     async def test_scoped_cookies(self):
         async with aiohttp.ClientSession() as session:
             proxy=SimpleNamespace(session=SimpleNamespace(cookies=httpx.Cookies()))

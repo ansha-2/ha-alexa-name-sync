@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.8
+
+### Italiano
+
+- Legge il nome principale dell'endpoint Alexa, conservando quello legacy per confronto.
+- Ripiega sulla lettura legacy se il campo principale non è supportato dal mercato.
+- Registra la fonte del nome nello storico delle scritture e dei controlli.
+
+### English
+
+- Read the Alexa endpoint's own name; retain its legacy name for comparison.
+- Fall back to legacy reads when the marketplace does not support the primary field.
+- Record the name source in write and recovery history.
+
 ## 0.1.7
 
 ### Italiano
