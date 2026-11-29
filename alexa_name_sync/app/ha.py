@@ -42,6 +42,17 @@ class HA:
                     self._admin_expiry = time.monotonic() + 60
             return self._admin_cache.get(user_id, False)
 
+    async def labels(self):
+        async with await self.connect() as ws:
+            await ws.send_json({'id': 1, 'type': 'config/label_registry/list'})
+            response = await ws.receive_json(timeout=30)
+            if not response.get('success') or not isinstance(response.get('result'), list):
+                raise ValueError('ha_labels_unavailable')
+            rows = response['result']
+            if any(not isinstance(r, dict) or not isinstance(r.get('label_id'), str) or not isinstance(r.get('name'), str) for r in rows):
+                raise ValueError('ha_labels_schema_unsupported')
+            return [{'label_id': r['label_id'], 'name': r['name']} for r in rows]
+
     async def snapshot(self):
         async with await self.connect() as ws:
             counter = 0
@@ -64,7 +75,10 @@ class HA:
                     aliases = row.get('aliases')
                     if not isinstance(aliases, list) or any(a is not None and not isinstance(a, str) for a in aliases):
                         raise ValueError('ha_ordered_alias_schema_unsupported')
-                    result.append(Entity(row['id'], row['entity_id'], tuple(aliases), row.get('disabled_by') is None))
+                    labels = row.get('labels', [])
+                    if not isinstance(labels, list) or any(not isinstance(label, str) for label in labels):
+                        raise ValueError('ha_labels_schema_unsupported')
+                    result.append(Entity(row['id'], row['entity_id'], tuple(aliases), row.get('disabled_by') is None, tuple(labels)))
             return result
 
     async def watch(self):

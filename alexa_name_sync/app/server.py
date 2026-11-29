@@ -119,7 +119,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
                 raise web.HTTPForbidden(text='Origin mismatch')
             request['browser_origin'] = browser_origin
         try:
-            if request.path.startswith('/api/') and runtime.amazon.authenticating and request.path not in ('/api/status', '/api/cancel', '/api/login'):
+            if request.path.startswith('/api/') and runtime.amazon.authenticating and request.path not in ('/api/status', '/api/cancel', '/api/login', '/api/labels'):
                 raise web.HTTPConflict(text='Complete or cancel authentication first')
             response = await handler(request)
         except web.HTTPException:
@@ -143,7 +143,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
         return web.json_response({'amazon': runtime.amazon.valid, 'authenticating': runtime.amazon.authenticating, 'auth_url': getattr(runtime.amazon, 'auth_url', None),
             'ha_connected': runtime.ha.connected, 'auto': runtime.store.get('auto', False),
             'recovery_required': runtime.store.get('recovery_required', False), 'error': runtime.error,
-            'history': runtime.store.history()[:50]})
+            'scope_label': runtime.store.get('scope_label', ''), 'history': runtime.store.history()[:50]})
 
     async def preview(request):
         return web.json_response(await runtime.engine.view())
@@ -168,7 +168,9 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             await runtime.amazon.cancel()
             runtime.csrf = secrets.token_urlsafe(32)
             return web.json_response({'reload': True})
-        if op == 'enroll':
+        if op == 'scope':
+            await runtime.engine.set_scope(data.get('label'))
+        elif op == 'enroll':
             await runtime.engine.enroll(data['registry_id'], data['endpoint_id'], data['revision'])
         elif op == 'apply':
             await runtime.engine.apply(data['revision'])
@@ -204,6 +206,9 @@ def make_app(runtime, trusted=('172.30.32.2',)):
     app.router.add_get('/', home)
     app.router.add_get('/health', status)
     app.router.add_get('/api/status', status)
+    async def labels(request):
+        return web.json_response(await runtime.ha.labels())
+    app.router.add_get('/api/labels', labels)
     app.router.add_get('/api/preview', preview)
     app.router.add_post('/api/{op}', action)
     app.router.add_route('*', '/amazon/{tail:.*}', runtime.amazon.handler)

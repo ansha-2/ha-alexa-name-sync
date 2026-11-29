@@ -3,7 +3,7 @@
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.5 experimental pilot, installable from the HA Store repository.** Synthetic
+**0.1.6 experimental pilot, installable from the HA Store repository.** Synthetic
 tests cover runtime and browser proxy; actual Supervisor installation, HA registry
 access and Ingress protection have also been checked. Amazon/MFA, voice and name
 persistence remain separate acceptance checks; see `VERIFICATION.md`.

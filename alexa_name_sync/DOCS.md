@@ -1,4 +1,4 @@
-# Installation and operation — 0.1.5 pilot
+# Installation and operation — 0.1.6 pilot
 
 ## Repository installation and updates
 
@@ -6,7 +6,7 @@ Once the repository is public and the reviewed release is on main, add
 `https://github.com/ansha-2/ha-alexa-name-sync` in the HA Store repository dialog,
 then install this app from that section. Source builds locally; future version
 changes appear as standard HA updates. Check the version in the panel before
-retrying login; the missing-Origin correction is in **0.1.5**.
+retrying login; the missing-Origin correction is in **0.1.6**.
 
 If switching from the local app, stop `local_alexa_name_sync` first. Repository
 apps use a different slug/data directory. Sign in again in the new app rather than
@@ -159,3 +159,21 @@ Chiudere le vecchie schede e ricaricare il pannello dopo l'aggiornamento; usare
 esclusivamente il link corrente. Errori e pagine di accesso non sono memorizzabili
 in cache. Il parametro pubblico del link non è una credenziale e non viene
 inoltrato ad Amazon.
+
+### Filtro per etichetta
+
+In **Filtro e associazione**, scegli l'etichetta applicata alle entità luci nel
+Matter Hub e premi **Salva filtro**. L'elenco viene letto da HA: nessun nome di
+etichetta personale è preimpostato nel codice. Il filtro è persistente e il
+salvataggio mette l'automatico in pausa per consentire la revisione.
+
+Luci senza etichetta non compaiono fra le nuove associazioni. Le associazioni
+esistenti che perdono l'etichetta restano visibili ma bloccate. Rimuovere il filtro
+mostra tutte le luci; non cancella associazioni o storico. Il filtro non modifica
+la configurazione del Matter Hub e non dimostra che Alexa abbia già scoperto ogni
+luce. Sul lato Alexa si scelgono manualmente le luci non ancora associate.
+
+**Nome predefinito al primo posto**: HA ha mantenuto il nome corrente prima degli
+alias aggiunti. Disattiva il nome predefinito nella lista Alias e porta il nome
+voluto al primo posto. L'add-on rispetta quest'ordine; non sceglie silenziosamente
+un alias secondario e non cambia il nome tecnico in HA.

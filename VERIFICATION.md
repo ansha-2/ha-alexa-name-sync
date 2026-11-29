@@ -157,3 +157,11 @@ older-attempt rejection and no-cache headers on native-form/API/admin errors.
 The earlier bare 410 bypassed the guard's post-handler no-store header. Browser
 cache reuse is a plausible cause of the reported old text, not directly observed
 on the user's phone. No-cache middleware now covers all HTTP exception paths.
+
+## 0.1.6 label scope — 2026-11-29
+
+Synthetic coverage includes matching and excluded lights, preservation of bound
+outsiders, blocked enrollment/write after label removal, persistence, automatic
+pause, invalid labels, stale previews and CSRF-protected configuration. Rollback
+remains an explicit independent operation. No real device rename is required
+to verify filtering. The first-entry alias contract is unchanged.

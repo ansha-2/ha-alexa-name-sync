@@ -17,6 +17,8 @@ class Entity:
     entity_id: str
     aliases: tuple[str | None, ...]
     enabled: bool = True
+    labels: tuple[str, ...] = ()
+    in_scope: bool = True
 
 
 @dataclass(frozen=True)
@@ -75,7 +77,7 @@ def plan_all(entities: list[Entity], endpoints: list[Endpoint],
     errors: dict[str, str] = {}
     for entity in entities:
         try:
-            candidates[entity.registry_id] = primary_alias(entity.aliases)
+            candidates[entity.registry_id] = primary_alias(entity.aliases) if entity.in_scope else None
         except ValueError as exc:
             errors[entity.registry_id] = str(exc)
     result = []
@@ -88,6 +90,9 @@ def plan_all(entities: list[Entity], endpoints: list[Endpoint],
 
         if not rid or sum(e.registry_id == rid for e in entities) != 1:
             result.append(blocked("duplicate_or_empty_registry_id"))
+            continue
+        if not entity.in_scope:
+            result.append(blocked('outside_label_scope'))
             continue
         if not entity.enabled or not entity.entity_id.startswith("light."):
             result.append(blocked("entity_outside_pilot_scope"))

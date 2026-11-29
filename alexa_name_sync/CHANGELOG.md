@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6
+
+- Select a persistent HA entity-label filter in the panel; changing it pauses auto.
+- Only matching lights are offered for enrollment. Existing bindings outside the
+  filter remain visible and blocked; label removal is rechecked before writes.
+- Keep rollback available for existing bindings. No automatic name matching.
+- Explain computed default name vs first explicit alias in the preview.
+
 ## 0.1.5
 
 - Use a fresh public cache key for each login URL to bypass previously cached 410s.
