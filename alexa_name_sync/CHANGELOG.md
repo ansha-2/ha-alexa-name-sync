@@ -1,3 +1,10 @@
+# 0.1.9
+
+- IT/EN responsive device cards, summary counts, search and display filters.
+- Separate Alexa name, primary alias, other aliases and verified history.
+- Read-only excluded catalog kept outside write plans and revision.
+- Display filtering never changes Apply targets or binding rules.
+
 # Changelog
 
 ## 0.1.8

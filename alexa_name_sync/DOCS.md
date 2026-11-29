@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.8
+# Alexa Name Sync 0.1.9
 
 [Italiano](#italiano) · [English](#english)
 
@@ -192,3 +192,20 @@ No published host ports, host network, Docker socket or `/config` mount; no raw
 third-party logs. For rollback use a protected, previously verified app-only backup.
 Do not run the restored app and another automatic writer together. History is
 limited to 1000 records: export and review when full; it is never silently deleted.
+
+## Device overview / Vista dispositivi
+
+IT: Il riepilogo distingue entità nel filtro HA, rinomine proposte, nomi già
+allineati, associazioni mancanti e dispositivi esclusi. Ogni scheda separa nome
+Alexa, alias principale e altri alias. Ricerca e filtro “Mostra” sono solo visivi:
+Applica include tutte le rinomine dell’anteprima, elencate nella conferma.
+“Già allineato” descrive il nome attuale, non prova una scrittura dell’add-on;
+le operazioni verificate sono nello storico. I dispositivi esclusi non entrano
+nel piano. Connessione e associazione sono espandibili.
+
+EN: The overview separates HA scope, proposed renames, aligned names, missing
+bindings and excluded devices. Cards show Alexa names, primary and other aliases
+separately. Search and “Show” only filter the display: Apply includes all preview
+renames, listed in confirmation. “Already aligned” describes the current name,
+not a write performed by the add-on; verified operations appear in history.
+Excluded devices never enter the plan. Connection and binding settings expand.

@@ -6,7 +6,7 @@
 
 Add-on Home Assistant per sincronizzare il **primo elemento della lista Alias**
 di una luce con il nome del dispositivo Alexa associato esplicitamente. Mantiene
-nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.8**.
+nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.9**.
 
 - Interfaccia **Italiano / English**, preferenza conservata nel browser.
 - Filtro per etichetta delle entità HA; associazioni fuori filtro conservate ma bloccate.
@@ -28,7 +28,7 @@ Non pubblicare password, cookie, token o inventari nei sorgenti, issue o log.
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.8 experimental pilot, installable from the HA Store repository.** Synthetic
+**0.1.9 experimental pilot, installable from the HA Store repository.** Synthetic
 tests cover runtime and browser proxy; actual Supervisor installation, HA registry
 access and Ingress protection have also been checked. Amazon/MFA, voice and name
 persistence remain separate acceptance checks; see `VERIFICATION.md`.
@@ -118,3 +118,20 @@ References: [HA aliases](https://www.home-assistant.io/voice_control/aliases/),
 
 No open-source license selected. Repository visibility does not change runtime
 credential handling or grant a new software license.
+
+## Device overview / Vista dispositivi
+
+IT: Il riepilogo distingue entità nel filtro HA, rinomine proposte, nomi già
+allineati, associazioni mancanti e dispositivi esclusi. Ogni scheda separa nome
+Alexa, alias principale e altri alias. Ricerca e filtro “Mostra” sono solo visivi:
+Applica include tutte le rinomine dell’anteprima, elencate nella conferma.
+“Già allineato” descrive il nome attuale, non prova una scrittura dell’add-on;
+le operazioni verificate sono nello storico. I dispositivi esclusi non entrano
+nel piano. Connessione e associazione sono espandibili.
+
+EN: The overview separates HA scope, proposed renames, aligned names, missing
+bindings and excluded devices. Cards show Alexa names, primary and other aliases
+separately. Search and “Show” only filter the display: Apply includes all preview
+renames, listed in confirmation. “Already aligned” describes the current name,
+not a write performed by the add-on; verified operations appear in history.
+Excluded devices never enter the plan. Connection and binding settings expand.
