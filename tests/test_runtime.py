@@ -78,6 +78,29 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             await self.engine.enroll('hidden',EID,second['revision'])
         self.assertEqual(await self.engine.apply(second['revision']),0)
         self.assertFalse(self.amazon.writes)
+    async def test_nonlight_enrollment_type_check_and_verified_write(self):
+        for domain,cls,typ in [('switch',None,'SMARTPLUG'),('automation',None,'SWITCH'),('cover',None,'INTERIOR_BLIND'),('sensor','temperature','TEMPERATURE_SENSOR'),('binary_sensor','window','CONTACT_SENSOR')]:
+            self.store.set('bindings',[])
+            self.ha.entities=[Entity(RID,domain+'.example',('Human name',),device_class=cls)]
+            self.amazon.endpoints=[Endpoint(EID,'appliance-example','Technical name',types=(typ,))]
+            await self.enroll()
+            self.assertEqual(await self.engine.apply(),1)
+            self.assertEqual(await self.engine.apply(),0)
+        self.store.set('bindings',[])
+        self.amazon.endpoints=[Endpoint(EID,'appliance-example','Technical name',types=('LIGHT',))]
+        with self.assertRaisesRegex(ValueError,'endpoint_identity_or_type_mismatch'):
+            await self.enroll()
+
+    async def test_class_change_during_wait_blocks_write(self):
+        self.ha.entities=[Entity(RID,'sensor.example',('Temperature',),device_class='temperature')]
+        self.amazon.endpoints=[Endpoint(EID,'appliance-example','Technical name',types=('TEMPERATURE_SENSOR',))]
+        await self.enroll()
+        row=(await self.engine.view())['plans'][0]
+        self.ha.entities=[replace(self.ha.entities[0],device_class='power')]
+        with self.assertRaisesRegex(ValueError,'unsupported_entity_type'):
+            await self.engine._write(row)
+        self.assertFalse(self.amazon.writes)
+
     async def test_scope_change_pauses_auto_and_invalidates_preview(self):
         old=await self.engine.view();self.store.set('auto',True)
         await self.engine.set_scope('voice_bridge')

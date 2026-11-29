@@ -19,6 +19,7 @@ class Entity:
     enabled: bool = True
     labels: tuple[str, ...] = ()
     in_scope: bool = True
+    device_class: str | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,32 @@ def primary_alias(aliases: tuple[str | None, ...]) -> str | None:
     return value
 
 
+# Explicit type families. Unknown sensor classes fail closed.
+DOMAIN_TYPES = {
+    'light': ('LIGHT',),
+    'switch': ('SMARTPLUG', 'SWITCH'),
+    'automation': ('SMARTPLUG', 'SWITCH'),
+    'cover': ('INTERIOR_BLIND', 'EXTERIOR_BLIND', 'BLIND', 'WINDOW_COVERING'),
+}
+SENSOR_TYPES = {'temperature': ('TEMPERATURE_SENSOR',), 'humidity': ('HUMIDITY_SENSOR',)}
+BINARY_TYPES = {c: ('CONTACT_SENSOR',) for c in ('door', 'window', 'opening', 'garage_door')}
+BINARY_TYPES.update({'motion': ('MOTION_SENSOR',)})
+SUPPORTED_DOMAINS = frozenset((*DOMAIN_TYPES, 'sensor', 'binary_sensor'))
+
+
+def compatible_types(entity: Entity) -> tuple[str, ...]:
+    domain = entity.entity_id.split('.')[0]
+    if domain == 'sensor':
+        return SENSOR_TYPES.get(entity.device_class, ())
+    if domain == 'binary_sensor':
+        return BINARY_TYPES.get(entity.device_class, ())
+    return DOMAIN_TYPES.get(domain, ())
+
+
+def compatible(entity: Entity, endpoint: Endpoint) -> bool:
+    return bool(set(compatible_types(entity)).intersection(endpoint.types))
+
+
 def plan_all(entities: list[Entity], endpoints: list[Endpoint],
              bindings: list[Binding]) -> list[Plan]:
     """Plan against one complete snapshot; never match by a friendly name."""
@@ -96,8 +123,11 @@ def plan_all(entities: list[Entity], endpoints: list[Endpoint],
         if not entity.in_scope:
             result.append(blocked('outside_label_scope'))
             continue
-        if not entity.enabled or not entity.entity_id.startswith("light."):
-            result.append(blocked("entity_outside_pilot_scope"))
+        if not entity.enabled:
+            result.append(blocked("entity_disabled"))
+            continue
+        if not compatible_types(entity):
+            result.append(blocked("unsupported_entity_type"))
             continue
         if rid in errors:
             result.append(blocked(errors[rid]))
@@ -121,7 +151,7 @@ def plan_all(entities: list[Entity], endpoints: list[Endpoint],
             result.append(blocked("missing_or_ambiguous_endpoint"))
             continue
         endpoint = matches[0]
-        if endpoint.appliance_id != binding.appliance_id or "LIGHT" not in endpoint.types:
+        if endpoint.appliance_id != binding.appliance_id or not compatible(entity, endpoint):
             result.append(blocked("endpoint_identity_or_type_mismatch"))
             continue
         if any(e.endpoint_id != endpoint.endpoint_id and
