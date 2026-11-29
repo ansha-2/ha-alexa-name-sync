@@ -66,6 +66,18 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row['reason'],'outside_label_scope')
         self.assertEqual(len(view['bindings']),1)
         await self.engine.apply();self.assertFalse(self.amazon.writes)
+    async def test_excluded_catalog_does_not_change_revision_or_allow_enrollment(self):
+        await self.engine.set_scope('voice_bridge')
+        first=await self.engine.view()
+        self.ha.entities.append(Entity('hidden','light.hidden',('Hidden',)))
+        second=await self.engine.view()
+        self.assertEqual(first['revision'],second['revision'])
+        self.assertEqual(len(second['excluded_entities']),2)
+        self.assertNotIn('hidden',{p['registry_id'] for p in second['plans']})
+        with self.assertRaisesRegex(ValueError,'ambiguous_enrollment'):
+            await self.engine.enroll('hidden',EID,second['revision'])
+        self.assertEqual(await self.engine.apply(second['revision']),0)
+        self.assertFalse(self.amazon.writes)
     async def test_scope_change_pauses_auto_and_invalidates_preview(self):
         old=await self.engine.view();self.store.set('auto',True)
         await self.engine.set_scope('voice_bridge')

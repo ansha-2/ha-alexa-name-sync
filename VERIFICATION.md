@@ -188,3 +188,17 @@ controlli gruppi restano obbligatori; le fonti di lettura sono registrate.
 English: synthetic tests cover differing primary and legacy names and fallback
 when the primary field is unsupported. Identity/group checks remain mandatory;
 write and recovery history records the read-back source.
+
+## 0.1.9 device view / Vista dispositivi
+
+110 synthetic Python tests pass, including excluded-catalog isolation: excluded
+entities cannot be enrolled, do not enter plans and do not affect the optimistic
+revision. Both Node suites pass; the full UI test hides every row and confirms
+that Apply still lists the complete pending rename set, with zero POST on cancel.
+A local Chromium check with synthetic inventory passes in Italian and English,
+at desktop 1280 px and mobile 390 px: no horizontal overflow, five cards, search,
+status filter, empty state and confirmation. No Amazon writes during these checks.
+This is not acceptance on a physical Companion App device.
+
+IT: schede e filtri verificati anche in Chromium locale con inventario sintetico;
+nessun accesso o modifica a dispositivi reali durante i test.

@@ -31,6 +31,8 @@ class Engine:
         bindings = self.store.get('bindings', [])
         scope_label = self.store.get('scope_label', '')
         bound = {b['registry_id'] for b in bindings}
+        excluded = [asdict(replace(e, in_scope=False)) for e in entities
+                    if scope_label and scope_label not in e.labels and e.registry_id not in bound]
         entities = [replace(e, in_scope=not scope_label or scope_label in e.labels)
                     for e in entities if not scope_label or scope_label in e.labels or e.registry_id in bound]
         plans = plan_all(entities, endpoints, [Binding(b['registry_id'], b['endpoint_id'], b['appliance_id']) for b in bindings])
@@ -44,6 +46,8 @@ class Engine:
             rows.append(row)
         snapshot = {'scope_label': scope_label, 'entities': [asdict(e) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
         snapshot['revision'] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+        # Display-only catalog: excluded entities never enter plans or the revision.
+        snapshot['excluded_entities'] = excluded
         return snapshot
 
     async def set_scope(self, label):
