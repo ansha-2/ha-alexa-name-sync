@@ -4,7 +4,7 @@
 
 ## Italiano
 
-Add-on sperimentale **0.1.15** per sincronizzare il **primo alias ordinato** di
+Add-on sperimentale **0.1.16** per sincronizzare il **primo alias ordinato** di
 un'entità Home Assistant con il nome del dispositivo esposto su Alexa. Nome tecnico,
 entity_id e dispositivo HA rimangono invariati. Interfaccia e guida Italiano/English.
 
@@ -52,7 +52,7 @@ Le API Amazon non sono ufficiali. Nessuna licenza open source ancora scelta.
 
 ## English
 
-Experimental **0.1.15** Home Assistant add-on synchronizing the **first ordered
+Experimental **0.1.16** Home Assistant add-on synchronizing the **first ordered
 entity alias** to an Alexa endpoint name. HA names, entity IDs and devices remain
 unchanged. Add the public repository URL above to the HA Store and install
 **Alexa Name Sync**. Open as an administrator, sign in through the dedicated
@@ -113,6 +113,7 @@ python3 -m venv .venv
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 node tests/test_ui.mjs
 node tests/test_ui_flow.mjs
+node tests/test_ui_manual_mapping.mjs
 python3 tools/package.py
 ```
 
@@ -133,3 +134,33 @@ EN: Synchronization shows unique-new-binding and review counts. The exception li
 and entity details explain reasons and next actions: Alexa copies, shared/missing HA
 name, invalid alias, name collision, occupied identity or manual exclusion. A local
 block does not stop valid entities; an unverified write pauses global automation.
+
+
+## 0.1.16 · Manual mapping for exceptions / Associazione delle eccezioni
+
+IT: In “Blocchi ed eccezioni” e nelle schede non associate, il selettore mostra solo
+endpoint Alexa compatibili e liberi. Puoi scegliere e confermare direttamente;
+la conferma riporta nome/entità HA, nome Alexa, finale dell’ID e primo alias.
+Il sottoelenco iniziale usa nomi attuali/legacy esatti o alias; “Cerca fra tutti
+i compatibili” apre esplicitamente gli altri dispositivi con un avviso.
+Candidati univoci già suggeriti possono essere preselezionati; le ambiguità automatiche
+restano vuote. La scelta viene conservata per entità durante la pagina. Nomi uguali
+sono distinti dall’identificativo finale. Nessun salvataggio o rinomina alla sola
+selezione; Annulla non scrive. Se manca l’alias, l’associazione può essere salvata
+ma la rinomina attende il primo alias valido. Senza endpoint compatibili la pagina
+spiega di verificare esposizione e associazioni esistenti. Nessun matching approssimato.
+Con automatico attivo, un’associazione manuale confermata può essere rinominata al
+ciclo successivo. Le revisioni obsolete sono bloccate dal server: aggiorna e verifica.
+
+EN: Exception rows and unbound entity cards offer a direct compatible/unbound Alexa
+selector and explicit confirmation showing HA entity/name, Alexa name, trailing ID
+and first alias. Existing unique suggestions may be preselected; automatic ambiguities
+remain blank. Choices persist per entity within the page. Selection alone and Cancel
+save nothing. Missing aliases do not prevent enrollment, but renaming waits for a valid
+first alias. No compatible endpoints means check bridge exposure/existing bindings;
+no fuzzy or invented match. Active automatic mode may rename a confirmed manual binding
+on the next cycle. Stale revisions are rejected server-side: refresh and review.
+
+The initial manual shortlist uses exact current/legacy HA names or aliases only.
+An explicit “Browse all compatible devices” action exposes other typed candidates
+with an identity warning. This presentation shortlist never creates automatic bindings.

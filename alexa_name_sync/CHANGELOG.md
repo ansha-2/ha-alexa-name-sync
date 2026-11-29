@@ -1,3 +1,11 @@
+# 0.1.16
+
+- Direct manual mapping controls in exception rows and unbound entity details.
+- Compatible unbound endpoint options, persistent per-entity choices and stable ID suffixes.
+- In-page confirmation names both identities and the alias; Cancel/selection never save.
+- Missing alias and unavailable compatible endpoints have explicit guidance in IT/EN.
+- Automatic matching, server enrollment/revision gates and writer safeguards unchanged.
+
 # 0.1.15
 
 - Explicit opt-in for automatic enrollment and first-alias synchronization inside a required HA label scope.
