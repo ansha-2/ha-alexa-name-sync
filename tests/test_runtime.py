@@ -248,7 +248,7 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
             s=Store(d);a=Amazon(s);self.assertIsNone(await a.completed(SimpleNamespace(url='https://www.amazon.it/ap/cvf/verify'),{},{}));self.assertFalse(a.valid);s.close()
     async def test_validation_required(self):
         with tempfile.TemporaryDirectory() as d:
-            s=Store(d);s.set('account',{'market':'amazon.it'});a=Amazon(s)
+            s=Store(d);s.set('account',{'market':'amazon.it'});a=Amazon(s);a.base=URL('https://example.invalid/api/hassio_ingress/synthetic/amazon/')
             a.login=SimpleNamespace(session=SimpleNamespace(cookie_jar=None),test_loggedin=AsyncMock(return_value=False),finalize_login=AsyncMock())
             a.proxy=SimpleNamespace(session=SimpleNamespace(cookies=httpx.Cookies()))
             text=await a.completed(SimpleNamespace(url='https://www.amazon.it/ap/maplanding?openid.oa2.authorization_code=synthetic'),{}, {})

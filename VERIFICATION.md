@@ -130,3 +130,13 @@ Panel reload restores an in-progress login link. Conflicting operations remain
 disabled until authentication is closed; restarting requires a valid email and
 explicit confirmation. No real Amazon credentials or device renames were used
 in these tests. Real credential/MFA completion requires user acceptance.
+
+## 0.1.3 login completion — 2026-11-29
+
+81 synthetic tests pass locally, including successful/failed completion through
+the real proxy and Ingress middleware with a mock upstream. The completion page
+returns to the Ingress panel without browser Back and preserves authenticated
+state. Callback codes never appear in generated content. Node verifies JavaScript
+syntax, history cleanup, and panel fallback when close is allowed or throws.
+Actual mobile-window acceptance remains a user check. No credentials or real
+device writes are used by these tests.

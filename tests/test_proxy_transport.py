@@ -10,7 +10,8 @@ from aiohttp.test_utils import TestClient, TestServer
 from amazon import Amazon
 from store import Store
 from server import Runtime, make_app
-from auth_forms import FIELD, HEADER, protect_html
+from auth_forms import FIELD, HEADER, protect_html, completion_html
+from unittest.mock import AsyncMock, patch
 from yarl import URL
 
 class FakeHA:
@@ -80,6 +81,31 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
         token=await self.form();self.amazon.form_token='new-synthetic-session';count=len(self.requests)
         r=await self.client.post('/amazon/ap/signin',data={FIELD:token})
         self.assertEqual(r.status,403);self.assertEqual(len(self.requests),count)
+    async def test_completed_login_has_direct_panel_return(self):
+        with patch.object(self.amazon.login,'test_loggedin',AsyncMock(return_value=True)), patch.object(self.amazon.login,'finalize_login',AsyncMock()):
+            r=await self.client.get('/amazon/ap/maplanding?openid.oa2.authorization_code=synthetic-completion-code',headers={'Sec-Fetch-Mode':'navigate'})
+        self.assertEqual(r.status,200)
+        html=await r.text();soup=BeautifulSoup(html,'html.parser')
+        self.assertTrue(self.amazon.valid);self.assertFalse(self.amazon.authenticating)
+        panel=self.base.removesuffix('amazon/')
+        self.assertEqual(soup.find('a',id='return')['href'],panel)
+        self.assertIsNotNone(soup.find('button',id='close'))
+        self.assertNotIn('synthetic-completion-code',html)
+        self.assertNotIn(FIELD,html)
+        self.assertEqual(r.headers['Referrer-Policy'],'no-referrer')
+        self.assertIn("default-src 'none'",r.headers['Content-Security-Policy'])
+        # Opening the panel does not restart login or discard the verified session.
+        r=await self.client.get('/');self.assertEqual(r.status,200)
+        state=await (await self.client.get('/api/status')).json()
+        self.assertTrue(state['amazon']);self.assertFalse(state['authenticating'])
+    async def test_failed_login_has_safe_return_without_success_claim(self):
+        with patch.object(self.amazon.login,'test_loggedin',AsyncMock(return_value=False)):
+            r=await self.client.get('/amazon/ap/maplanding?openid.oa2.authorization_code=synthetic-failed-code',headers={'Sec-Fetch-Mode':'navigate'})
+        self.assertEqual(r.status,200)
+        html=await r.text()
+        self.assertIn('Accesso non convalidato',html)
+        self.assertNotIn('synthetic-failed-code',html)
+        self.assertFalse(self.amazon.valid)
     async def test_multipart_fails_closed(self):
         from aiohttp import FormData
         token=await self.form();count=len(self.requests)
@@ -98,3 +124,9 @@ class FormProtectionTests(unittest.TestCase):
         soup=BeautifulSoup(protect_html(html,'new',URL('https://example.invalid/auth/')),'html.parser')
         fields=soup.find_all('input',attrs={'name':FIELD})
         self.assertEqual(len(fields),1);self.assertEqual(fields[0]['value'],'new')
+
+    def test_completion_uses_ingress_parent_without_query(self):
+        html=completion_html(True,URL('https://example.invalid/api/hassio_ingress/synthetic/amazon/?private=synthetic#fragment'))
+        soup=BeautifulSoup(html,'html.parser')
+        self.assertEqual(soup.find('a',id='return')['href'],'https://example.invalid/api/hassio_ingress/synthetic/')
+        self.assertNotIn('private=',html);self.assertNotIn('fragment',html)
