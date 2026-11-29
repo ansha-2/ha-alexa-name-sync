@@ -88,3 +88,17 @@ fetch/XHR carries it as a header. Both are removed before forwarding to Amazon.
 Origin/Referer are additional checks when present; missing headers never bypass
 nonce validation. No token is added to GET URLs or foreign forms. Multipart
 authentication submissions are unsupported and rejected before upstream access.
+
+
+## 0.1.15 opt-in automatic enrollment
+
+The administrator may explicitly enable name-based automatic enrollment together
+with synchronization inside a required non-empty label filter. This extends the
+original manual-only trust contract. Full HA entity friendly names, compatible types,
+current/legacy-name union, duplicate/occupied identities and shared-HA-name checks
+are required. Aliases are destinations only. Two agreeing snapshots and the normal
+collision planner precede binding persistence; stable IDs govern subsequent writes.
+A unique name is operational evidence under this opt-in policy, not cryptographic
+proof of a physical device. Ambiguity fails closed. Manual removals create persistent
+exclusions cleared only by explicit enrollment. Migration never silently enables
+this mode. Existing paused/drifted bindings are not resumed or rebound automatically.

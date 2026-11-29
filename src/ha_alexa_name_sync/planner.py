@@ -223,3 +223,71 @@ def suggest_bindings(entities: list[Entity], endpoints: list[Endpoint],
             result[rid] = {'status': 'unique', 'endpoint_id': ep.endpoint_id,
                            'name': ep.name, 'basis': basis}
     return result
+
+
+def automatic_candidates(entities: list[Entity], endpoints: list[Endpoint],
+                         bindings: list[Binding], exclusions=()) -> dict[str, dict]:
+    """Strict opt-in enrollment: default HA name, union of current/legacy matches.
+
+    Include already bound endpoints in ambiguity checks; removing one from the
+    candidate pool must never make its duplicate look uniquely identifiable.
+    Primary aliases are destinations, never evidence for automatic identity.
+    """
+    result = {}
+    for entity in entities:
+        rid = entity.registry_id
+        if not entity.in_scope or not entity.enabled or not compatible_types(entity) or any(b.registry_id == rid for b in bindings):
+            continue
+        status = 'no_match'
+        if rid in exclusions:
+            result[rid] = {'status': 'manual_exclusion', 'reason': 'manual_exclusion'}
+            continue
+        try:
+            alias = primary_alias(entity.aliases)
+        except ValueError:
+            result[rid] = {'status': 'no_alias', 'reason': 'invalid_primary_alias'}
+            continue
+        if not alias:
+            result[rid] = {'status': 'no_alias', 'reason': 'no_primary_alias'}
+            continue
+        name = entity.default_name
+        if not isinstance(name, str) or not name.strip():
+            result[rid] = {'status': status, 'reason': 'missing_ha_name'}
+            continue
+        matches = [ep for ep in endpoints if compatible(entity, ep) and any(
+            isinstance(value, str) and normalized(value) == normalized(name)
+            for value in (ep.name, ep.legacy_name))]
+        if matches:
+            ep = matches[0]
+            shared = any(other.registry_id != rid and other.in_scope
+                         and compatible(other, ep) and isinstance(other.default_name, str)
+                         and normalized(other.default_name) == normalized(name)
+                         for other in entities)
+            valid = (len(matches) == 1 and not shared and bool(rid)
+                     and sum(other.registry_id == rid for other in entities) == 1
+                     and ep.endpoint_id.startswith('amzn1.alexa.endpoint') and bool(ep.appliance_id)
+                     and sum(other.endpoint_id == ep.endpoint_id for other in endpoints) == 1
+                     and sum(other.appliance_id == ep.appliance_id for other in endpoints) == 1
+                     and not any(b.endpoint_id == ep.endpoint_id or b.appliance_id == ep.appliance_id for b in bindings))
+            if valid:
+                trial = next(p for p in plan_all(entities, endpoints, bindings + [Binding(rid, ep.endpoint_id, ep.appliance_id)]) if p.registry_id == rid)
+                if trial.action == Action.BLOCKED:
+                    result[rid] = {'status': 'blocked', 'reason': trial.reason}
+                    continue
+                result[rid] = {'status': 'unique', 'endpoint_id': ep.endpoint_id,
+                               'appliance_id': ep.appliance_id, 'name': ep.name,
+                               'ha_name': name, 'alias': alias, 'reason': 'unique_default_name'}
+                continue
+            status = 'ambiguous'
+        if not matches:
+            reason = 'no_matching_alexa'
+        elif len(matches) != 1:
+            reason = 'duplicate_alexa_names'
+        elif shared:
+            reason = 'shared_ha_name'
+        elif any(b.endpoint_id == ep.endpoint_id or b.appliance_id == ep.appliance_id for b in bindings):
+            reason = 'endpoint_already_bound'
+        else:
+            reason = 'ambiguous_identity'
+        result[rid] = {'status': status, 'reason': reason}
+    return result

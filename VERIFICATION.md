@@ -274,3 +274,31 @@ candidates and duplicate identities are not selected. Manual choices persist per
 entity. Explicit enrollment confirmation is still required; suggestions never
 create bindings or rename devices. HA names come from current friendly_name; full
 state attributes are not included in preview. Writer safeguards remain unchanged.
+
+
+## 0.1.15 · Automatic enrollment and visible exceptions
+
+Verified in local Linux/CPython 3.12 development: 141 synthetic Python tests,
+both Node UI suites, and Chromium IT/EN at 390/1280 pixels. Tests cover exact
+HA default/legacy matches, union ambiguity including bound endpoints, shared HA
+names, alias destination-only semantics, invalid/default aliases, disabled/outside
+scope/type mismatch, occupied/duplicate identities, collision visibility, two-read
+candidate changes, stable-ID alias edits, idempotence, manual-removal exclusions,
+explicit full-mode HTTP opt-in, offline pause and pause during a rate-limit wait.
+Failed writes preserve the binding/journal and require recovery; no implicit retry.
+The UI proves cancel sends zero requests, explicit confirmation enables full mode,
+and pause stops it. Reasons/actions for duplicates and manual exclusions are shown.
+No browser errors or horizontal overflow. All browser endpoints are synthetic.
+
+Docker-format build with unchanged pinned dependencies is verified locally using
+rootless Podman. The synthetic suite also runs with network disabled and sources
+read-only; no production sessions, credentials or physical devices are provided.
+The host does not permit requested cgroup quotas; no resource-limit acceptance is
+claimed. Real Supervisor installation, automatic Amazon renames, voice behavior and
+future bridge persistence are separate gates documented privately, not inferred
+from these tests. This repository contains no private inventory or runtime state.
+
+Explicit full-mode activation extends the original manual-only contract. New
+installations and upgrades do not silently opt in. Required label scope and strict
+unique-name checks are enforced server-side. Read-only manual suggestions remain
+separate from durable automatic enrollment and the verified rename journal.

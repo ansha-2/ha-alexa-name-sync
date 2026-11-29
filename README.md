@@ -4,206 +4,132 @@
 
 ## Italiano
 
-Add-on Home Assistant per sincronizzare il **primo elemento della lista Alias**
-di un’entità HA supportata con il nome del dispositivo Alexa associato esplicitamente. Mantiene
-nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.14**.
+Add-on sperimentale **0.1.15** per sincronizzare il **primo alias ordinato** di
+un'entità Home Assistant con il nome del dispositivo esposto su Alexa. Nome tecnico,
+entity_id e dispositivo HA rimangono invariati. Interfaccia e guida Italiano/English.
 
-- Interfaccia **Italiano / English**, preferenza conservata nel browser.
-- Filtro per etichetta delle entità HA; associazioni fuori filtro conservate ma bloccate.
-- Disattiva il **nome predefinito** nella lista Alias e porta il nome desiderato
-  al primo posto. Un alias secondario non viene scelto automaticamente.
-- Anteprima, conferma dentro il pannello e conteggio delle rinomine verificate.
-- Auto inizialmente spento; esiti non verificati bloccano le scritture fino al
-  controllo di nome, identità e gruppi. Storico privato e ripristino controllato.
-- Luci, prese/switch, automazioni, tapparelle e sensori con classe supportata; non nomi Echo. API Amazon non ufficiali; nessuna licenza open source
-  ancora scelta. Visibilità pubblica del repository non equivale a licenza.
+### Installazione e uso
 
-Aggiungi questo repository allo Store HA, installa, apri il pannello come
-amministratore e leggi la [guida bilingue](alexa_name_sync/DOCS.md).
-Non pubblicare password, cookie, token o inventari nei sorgenti, issue o log.
-[Modello di sicurezza](SECURITY.md) · [Evidenze e limiti](VERIFICATION.md).
+1. Aggiungi `https://github.com/ansha-2/ha-alexa-name-sync` ai repository dello Store HA.
+2. Installa **Alexa Name Sync**, aprilo come amministratore e accedi ad Amazon
+   nella scheda Ingress dedicata. Password/MFA soltanto nella pagina di accesso.
+3. Seleziona e salva l'etichetta delle entità esposte dal tuo bridge. Il filtro
+   deve essere non vuoto per abilitare l'associazione automatica; salvarlo mette in pausa.
+4. Nell'entità HA → Assistenti vocali → Alias, disattiva **nome predefinito** e
+   porta al primo posto l'alias da usare su Alexa. Gli altri restano per Assist.
+5. Nella sezione visibile **Sincronizzazione e recupero**, premi **Attiva associazione
+   e sincronizzazione automatica** e conferma. I nuovi dispositivi identificabili
+   saranno associati e rinominati; restano disponibili associazione e Apply manuali.
+
+### Automatico e limiti
+
+- Le nuove associazioni richiedono nome completo HA e tipo Alexa compatibile.
+  Si considerano insieme nomi Alexa attuali e legacy, anche degli endpoint già associati:
+  più copie dello stesso nome restano bloccate. Nessuna ricerca approssimata.
+- L'alias è la destinazione della rinomina, non una prova di identità automatica.
+  Il suggerimento manuale può usare anche l'alias, ma non scrive da solo.
+- Sono richiesti primo alias valido, entità abilitata nel filtro, identità univoche
+  e assenza di collisioni. Segue una seconda lettura prima di salvare l'associazione.
+- Dopo l'associazione si conservano registry/endpoint/appliance ID: cambiare alias
+  non richiede una nuova ricerca per nome. Modifiche esterne al nome Alexa bloccano
+  la relativa associazione invece di sovrascriverle senza verifica.
+- Rimuovere un'associazione esclude il successivo abbinamento automatico di quella
+  entità. Una nuova associazione manuale rimuove l'esclusione. Nessun dispositivo è eliminato.
+- Controllo ogni **5 minuti**, eventi registro con circa 3 secondi di attesa,
+  almeno 15 secondi fra rinomine. Non è una scadenza garantita: rete, errori e
+  numero di modifiche possono allungare i tempi. Il pannello mostra l'ultimo ciclo riuscito.
+- Automatico inizialmente spento. Gli aggiornamenti non abilitano da soli le nuove
+  associazioni automatiche. Pausa, filtro salvato e nuovo accesso fermano l'automatico.
+
+Supportati light, switch, automation, cover, sensor e binary_sensor con tipo/classe
+compatibile. Sensori: temperatura/umidità, contatto/apertura e movimento. Classi
+sconosciute restano bloccate; non si rinominano Echo. L'etichetta non certifica la
+presenza nel bridge, e l'inventario Alexa non prova raggiungibilità fisica.
+
+Anteprima, elenco compatto espandibile e filtri visivi; Apply conferma tutte le
+rinomine proposte anche su altre pagine. Storico privato e ripristino condizionale.
+Le API Amazon non sono ufficiali. Nessuna licenza open source ancora scelta.
 
 ## English
 
-Home Assistant add-on for synchronizing the **first ordered entity alias** with
-an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
+Experimental **0.1.15** Home Assistant add-on synchronizing the **first ordered
+entity alias** to an Alexa endpoint name. HA names, entity IDs and devices remain
+unchanged. Add the public repository URL above to the HA Store and install
+**Alexa Name Sync**. Open as an administrator, sign in through the dedicated
+Ingress tab, select/save a non-empty entity label and put your intended alias
+first in HA, disabling the computed default name.
 
-**0.1.14 experimental pilot, installable from the HA Store repository.** Synthetic
-tests cover runtime and browser proxy; actual Supervisor installation, HA registry
-access and Ingress protection have also been checked. Amazon/MFA, voice and name
-persistence remain separate acceptance checks; see `VERIFICATION.md`.
+In the visible **Synchronization and recovery** section, click **Enable automatic
+binding and synchronization** and confirm. Automatic enrollment uses only exact,
+normalized full HA entity names and compatible Alexa types. Current and legacy
+Alexa names are checked together, including occupied endpoints: duplicates remain
+blocked. Aliases are rename destinations, not automatic identity evidence. Existing
+manual suggestions may use aliases and require enrollment confirmation.
 
-## Use
+New associations require a valid first alias, enabled scoped entity, unique
+identities, no naming collisions and a second matching snapshot. Subsequent edits
+use saved registry/endpoint/appliance IDs. External Alexa name changes block the
+binding. Manual removal suppresses automatic re-enrollment; explicit manual
+association clears the exclusion. No endpoint deletion or physical commands.
 
-Choose Italiano / English in the panel. User documentation is available in both
-languages. Apply uses an in-page confirmation and reports verified rename counts.
+Periodic checks run every **5 minutes**, with approximately 3-second event debounce
+and at least 15 seconds between writes. Network errors and queues can delay results;
+this is not a guaranteed deadline. The last successful cycle is visible. Automatic
+mode starts off; upgrades never silently enable automatic enrollment. Manual Apply
+and binding remain available. Unknown sensor types, duplicates and collisions block.
+Supported domains: light, switch, automation, cover, sensor and binary_sensor;
+known sensor classes include temperature, humidity, contact/opening and motion.
+Echo names are not supported. Inventory presence does not prove connectivity.
 
+## Safety, backup and development
 
-1. Install the local add-on using [these instructions](alexa_name_sync/DOCS.md).
-2. Open its Home Assistant Ingress panel and sign in to Amazon in a separate tab.
-3. Refresh the preview. Select one supported HA entity and its Alexa endpoint, then confirm
-   that they represent the same physical light. No name-based automatic pairing.
-4. Put the intended human name first in that entity's HA aliases. A computed
-   default (`null`) first means no automatic name; move the human alias ahead.
-5. Apply the preview once. Check voice control and device groups, then enable
-   automatic synchronization for subsequent alias edits on enrolled lights.
+- Ingress-only administrator UI; direct-peer and CSRF checks, no host ports,
+  privileged container, host networking, Docker socket or HA configuration mount.
+- HA registry reads only. No HA name, alias, label or bridge changes are made by the app.
+- Fresh snapshots, serialized writes, private durable journal before each mutation,
+  same endpoint/appliance canonical-name read-back and semantic group comparison.
+- Unverified writes stop automatic mode and require recovery review. Conditional
+  rollback restores a prior name and pauses that binding. Amazon provides no atomic
+  compare-and-swap; external concurrent changes cannot be ruled out completely.
+- Private `/data` contains account/session cookies, OAuth state, bindings and history.
+  Protect app-only backups; never commit state, credentials, private inventories or logs.
+  A restored app backup does not undo names already written to Amazon.
+- Pinned Python/dependency/base-image versions and hashes, privilege drop, third-party
+  logging disabled. No new dependencies in 0.1.15. Linux amd64 pilot.
 
-All additional aliases remain available to Assist. No machine prefix or suffix is
-needed. Removing an alias leaves the current Alexa name unchanged. This release
-supports `light.*` and Amazon `LIGHT` endpoints only, not Echo speaker names.
+[User guide IT/EN](alexa_name_sync/DOCS.md) · [Security](SECURITY.md) ·
+[Verification evidence and limits](VERIFICATION.md) · [Architecture](addon/PLAN.md).
 
-## Protections
+Updates are ordinary HA Store updates built locally. No GitHub credentials, Actions,
+public image registry or remote MPTR onboarding is required. Older local installations
+have separate private data: do not run two automatic writers. Voice/routine behavior
+and persistence after bridge changes remain distinct real acceptance checks.
 
-- Stable registry / endpoint / appliance identities, explicit enrollment and
-  collision checks; ambiguous, disabled or missing devices do not get renamed.
-- Preview revisions, serialized mutations and fresh HA/Amazon reads before writes.
-- Durable private write-ahead history and conditional rollback with read-back.
-- An external rename blocks that binding. An uncertain write disables automation
-  until reviewed. Rollback pauses the binding to avoid immediately reapplying it.
-- Ingress-only UI, direct-peer restriction, CSRF checks, no published host ports,
-  no host network, Docker socket, privileged mode or HA configuration directory mount.
-- Separate process, privilege drop to UID/GID 1000, private `/data`, fixed dependency
-  versions and wheel hashes, pinned base image digest, no third-party debug logs.
-- Automatic writes initially off. Bounded read-only reconciliation every five
-  minutes and debounced registry events. At least 15 seconds between mutations.
-
-Names are limited to 128 characters, without controls, `#` or `_` as application
-policy. Amazon's unofficial APIs can change. Group membership is checked after
-writes; routine behavior and bridge persistence require the real pilot.
-
-## Installation and updates
-
-Add this public repository in Home Assistant:
-
-```text
-https://github.com/ansha-2/ha-alexa-name-sync
-```
-
-in Settings → Apps/Add-on Store → Repositories. Install **Alexa Name Sync** from
-that repository. Later version changes are offered as ordinary HA Store updates;
-the image builds locally using the pinned dependencies. No GitHub credentials,
-Actions workflow or public container registry are required.
-
-A previous **local** installation (`local_alexa_name_sync`) is a separate app
-with separate private storage. Stop it before configuring the repository version.
-Sign in again in the repository app; do not move cookies through Git or source
-archives. Keep the local app until the new one passes its pilot, then remove it
-when no longer needed. Do not run both automatic writers concurrently.
-
-For an alternative local source installation, follow
-`alexa_name_sync/DOCS.md`. `python3 tools/package.py` makes an allowlisted source-only
-tar in `dist/`. Neither installation path stores private state in this repository.
-
-## Development
-
-CPython 3.12, Linux amd64. In an isolated environment:
+Development uses isolated CPython 3.12 and synthetic fixtures only:
 
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install --require-hashes --only-binary=:all: -r alexa_name_sync/requirements.txt
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+node tests/test_ui.mjs
+node tests/test_ui_flow.mjs
 python3 tools/package.py
 ```
 
-No GitHub Actions, remote MPTR profile or public image publishing is configured.
-State, cookies, tokens, bindings, backups, account details and personal inventories
-stay outside Git. Use synthetic fixtures only. `src/.../planner.py` is the offline
-API; its packaged copy must remain byte-identical (tested).
+The deterministic allowlisted source package goes to `dist/`. The offline planner
+in `src/` must match its packaged copy. No license has been selected; public visibility
+does not grant a new license. See [Tasks](TASK.md) for historical acceptance gates.
 
-[Tasks](TASK.md) · [Architecture](addon/PLAN.md) · [Security](SECURITY.md)
 
-References: [HA aliases](https://www.home-assistant.io/voice_control/aliases/),
-[Ingress](https://contributors.home-assistant.io/apps/guides/ingress/),
-[AlexaPy](https://pypi.org/project/AlexaPy/1.38.0/).
+### Blocchi visibili / Visible blocks
 
-No open-source license selected. Repository visibility does not change runtime
-credential handling or grant a new software license.
+IT: La sezione sincronizzazione mostra il conteggio delle nuove associazioni univoche
+ed entità da verificare. “Blocchi ed eccezioni” e il dettaglio della singola entità
+spiegano motivo e azione: copie Alexa, nome HA condiviso o assente, alias non valido,
+nome già utilizzato, identità occupata o esclusione manuale. Un blocco locale non
+ferma le altre entità; un errore di scrittura non verificato ferma l'automatico globale.
 
-## Device overview / Vista dispositivi
-
-IT: Il riepilogo distingue entità nel filtro HA, rinomine proposte, nomi già
-allineati, associazioni mancanti e dispositivi esclusi. Ogni scheda separa nome
-Alexa, alias principale e altri alias. Ricerca e filtro “Mostra” sono solo visivi:
-Applica include tutte le rinomine dell’anteprima, elencate nella conferma.
-“Già allineato” descrive il nome attuale, non prova una scrittura dell’add-on;
-le operazioni verificate sono nello storico. I dispositivi esclusi non entrano
-nel piano. Connessione e associazione sono espandibili.
-
-EN: The overview separates HA scope, proposed renames, aligned names, missing
-bindings and excluded devices. Cards show Alexa names, primary and other aliases
-separately. Search and “Show” only filter the display: Apply includes all preview
-renames, listed in confirmation. “Already aligned” describes the current name,
-not a write performed by the add-on; verified operations appear in history.
-Excluded devices never enter the plan. Connection and binding settings expand.
-
-## 0.1.12 connection status / Stato connessioni
-
-IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
-necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima
-lettura del pannello, non una nuova autenticazione Amazon. Aggiornamento ogni
-30 secondi a pannello visibile e al ritorno sulla pagina. In caso di errore lo
-stato diventa non disponibile e le operazioni sono disabilitate fino al recupero.
-
-EN: Always-visible cards show Amazon session, HA connection and automatic mode.
-The timestamp is the panel’s last status read, not a new Amazon authentication.
-Status refreshes every 30 seconds while visible and on return. Failed reads show
-unavailable status and disable operations until connectivity recovers. Synthetic
-UI checks cover available, pending, missing and failed states in IT/EN.
-
-## 0.1.12 · Entity types / Tipi di entità
-
-IT: Inventario light, switch, automation, cover, sensor e binary_sensor. I tipi
-Alexa ammessi dipendono dal dominio e, per i sensori, dalla device_class HA:
-temperatura, umidità, contatto/apertura e movimento. Classi sconosciute o non
-supportate restano visibili ma bloccate. Il selettore Alexa mostra solo endpoint
-compatibili non associati. Un’associazione richiede conferma esplicita: identità
-HA registry, endpoint e appliance Alexa vengono poi ricontrollati. Alias principale,
-collisioni, modifiche esterne, gruppi e rilettura rimangono obbligatori. Nessuna
-associazione automatica per nome. Il filtro HA è distinto dall’inventario effettivo
-del Matter Hub: un’etichetta può includere anche entità non esposte dal bridge.
-La presenza nell’inventario non certifica raggiungibilità fisica o connettività.
-
-EN: Inventory includes light, switch, automation, cover, sensor and binary_sensor.
-Alexa type compatibility depends on domain and sensor device_class. Supported
-classes include temperature, humidity, contact/opening and motion. Unknown classes
-remain visible and blocked. The selector lists compatible, unbound Alexa endpoints.
-Bindings require explicit confirmation, never friendly-name guessing. Registry,
-endpoint/appliance identities, primary alias, collisions, groups and read-back are
-checked before/after writes. HA label scope is not the bridge inventory: labels
-may contain entities the bridge does not expose. Inventory presence is not proof
-of physical connectivity. Existing bindings persist; no renames during upgrade.
-
-## 0.1.13 · Compact mobile view / Vista mobile compatta
-
-IT: Ogni riga mostra nome, tipo e stato. Toccare la riga apre nome Alexa, alias,
-identificativo HA, motivo dello stato e azioni. I conteggi filtrano la sola vista;
-“senza alias” evidenzia le attività rimaste. La scorciatoia di associazione seleziona
-l’entità nella configurazione, senza creare binding o rinominare. Elenco paginato
-a 20 righe; Applica considera sempre tutte le proposte dell’anteprima, anche nelle
-altre pagine. Sincronizzazione avanzata e storico sono espandibili.
-
-EN: Compact rows show name, type and status; tap to expand aliases, Alexa name,
-HA identity, reason and actions. Count filters affect display only. The binding
-shortcut selects the entity in settings without creating a binding or rename.
-Display pages contain at most 20 rows; Apply still confirms every preview rename
-including hidden pages. Advanced synchronization and history are collapsible.
-
-## 0.1.14 · Suggested bindings / Associazioni suggerite
-
-IT: Il selettore propone un candidato solo per corrispondenza univoca del nome
-predefinito HA o alias principale con un endpoint Alexa compatibile, non associato.
-Prima si confronta il nome attuale Alexa; il nome legacy viene usato come fallback
-e segnalato. Mai corrispondenze parziali o approssimate. Nomi ambigui, identità
-duplicate e candidati condivisi da più entità non vengono preselezionati. Puoi
-cambiare scelta; la scelta manuale resta per quell’entità. Occorre confermare
-l’associazione; il suggerimento non salva nulla e non rinomina. Alias e controlli
-di identità/tipo/collisioni/rilettura rimangono invariati. Il nome HA è letto da
-friendly_name dello stato corrente; gli altri attributi non sono esportati.
-
-EN: The selector suggests only a unique compatible unbound Alexa endpoint matching
-the HA default name or primary alias. Current Alexa names take precedence; legacy
-names are a labelled fallback. No partial or fuzzy matching. Ambiguous/shared
-candidates and duplicate identities are not selected. Manual choices persist per
-entity. Explicit enrollment confirmation is still required; suggestions never
-create bindings or rename devices. HA names come from current friendly_name; full
-state attributes are not included in preview. Writer safeguards remain unchanged.
+EN: Synchronization shows unique-new-binding and review counts. The exception list
+and entity details explain reasons and next actions: Alexa copies, shared/missing HA
+name, invalid alias, name collision, occupied identity or manual exclusion. A local
+block does not stop valid entities; an unverified write pauses global automation.

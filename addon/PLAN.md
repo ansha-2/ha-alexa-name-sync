@@ -3,7 +3,7 @@
 ```text
 HA extended registry (ordered aliases) + registry events
   -> 3s debounce / 5min reconciliation
-  -> explicit stable bindings in private SQLite
+  -> explicit or opt-in uniquely matched stable bindings in private SQLite
   -> offline planner + preview revision + external drift guard
   -> serialized writer (15s minimum between requests)
   -> durable journal BEFORE request
@@ -40,3 +40,13 @@ A private Git repository is distributed via a reviewed local source package;
 Supervisor is not given a GitHub token. Source packaging uses an allowlist and
 reproducible timestamps. See `VERIFICATION.md` for actual test/build acceptance,
 and `SECURITY.md` for remaining trust assumptions and race limits.
+
+## 0.1.15 automatic enrollment
+
+The worker may enroll strict unique candidates only after explicit full-mode opt-in
+and within a non-empty label scope. Union current/legacy matches, existing endpoint
+occupancy, shared names and alias collisions are checked; a fresh snapshot must
+agree. Enrollment metadata records source/name/UTC privately. Removed bindings have
+persistent exclusions. The worker reports last successful cycle UTC and verified
+rename count. Periodic interval remains fixed at 300 seconds plus event debounce;
+no new dependency, timer service, HA writer or physical-device action is introduced.

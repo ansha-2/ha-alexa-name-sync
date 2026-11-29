@@ -1,3 +1,13 @@
+# 0.1.15
+
+- Explicit opt-in for automatic enrollment and first-alias synchronization inside a required HA label scope.
+- Match the full HA entity name against the union of current and legacy Alexa names; aliases are destinations, not automatic identity evidence.
+- Block duplicate/shared/occupied endpoints, unsupported types, invalid aliases and naming collisions; re-read before enrollment and every write.
+- Preserve stable bindings; manual removal suppresses automatic re-enrollment until explicit enrollment.
+- Visible IT/EN synchronization controls, confirmation, fixed five-minute interval and last successful cycle.
+- Visible per-entity block reasons and next actions, with a global exception summary.
+- Pause checks before each automatic Amazon mutation. Existing installations do not silently opt into enrollment.
+
 # 0.1.14
 
 - Suggest compatible unbound Alexa devices by unique HA default/primary-alias name match.

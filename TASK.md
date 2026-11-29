@@ -28,3 +28,15 @@
 Real tests require the user's HA/Amazon environment and remain separate from
 synthetic evidence. No HA Core, bridge, VM or host restart is part of development.
 No GitHub Actions/remote MPTR job, automatic release or public repository enabled.
+
+## 0.1.15 authorized extension
+
+- [x] Explicit administrator opt-in for full automatic enrollment/synchronization.
+- [x] Exact default-name and type matching, current/legacy union, duplicate guards.
+- [x] Persistent manual-removal exclusions and pause checks before automatic writes.
+- [x] Visible IT/EN controls, interval and last successful cycle.
+- [x] Synthetic planner/runtime/HTTP/UI acceptance.
+- [ ] Physical voice and future bridge persistence acceptance for automatic enrollment.
+
+Older manual-only bullets above describe the original release contract. Current
+user guide and SECURITY.md describe the explicitly enabled 0.1.15 extension.
