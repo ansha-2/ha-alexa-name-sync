@@ -17,8 +17,22 @@ part of the Git tree or the package. Only reserved-domain synthetic account/cook
 fixtures are present in tests. This is a scoped source/history review, not an
 independent security audit or a forensic proof about every possible secret format.
 
-Container, deployment and public-channel results are recorded in the HOME delivery
-report; earlier 0.1.0 evidence below remains identified by its original image ID.
+The 0.1.1 Docker-format image built successfully and all 69 tests also passed
+inside it with networking disabled. Image ID:
+`36221274f04cceca050caa61ef4f7a7a3f9e2e67ad3a013072e581994ec0e335`.
+
+The installed local app was upgraded to 0.1.1 after a protected app-only backup
+and a separately verified source backup. Its real Ingress UI/status returned 200;
+a harmless request with valid CSRF but no native Origin returned 200, while missing
+CSRF and an explicit foreign Origin both returned 403. The no-op probe first
+confirmed automatic synchronization was off. No Amazon sign-in or device mutation
+was performed. Actual browser MFA/voice/rename acceptance remains pending.
+
+The public distribution channel is prepared on main; visibility requires the
+repository owner's settings action. No real runtime session, backup contents,
+private key, endpoint inventory or operational address is included in Git.
+Detailed private deployment evidence is recorded in the HOME delivery report;
+earlier 0.1.0 evidence below retains its original image ID.
 
 ## 0.1.0 pilot evidence
 
