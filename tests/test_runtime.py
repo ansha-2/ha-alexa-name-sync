@@ -26,6 +26,7 @@ class FakeHA:
         self.entities=[Entity(RID,'light.example',('Example Light',))]
         self.dirty=asyncio.Event();self.connected=True
     async def snapshot(self): return self.entities[:]
+    async def labels(self): return [{'label_id':'voice_bridge','name':'Voice bridge'}]
     async def is_admin(self,user_id): return user_id=="user-example"
 class FakeAmazon:
     auth_url="./amazon/?_ha_flow=synthetic-cache-key"
@@ -53,6 +54,47 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.sleep.stop();self.store.close();self.tmp.cleanup()
     async def enroll(self):
         v=await self.engine.view();await self.engine.enroll(RID,EID,v['revision'])
+    async def test_label_scope_filters_entities_and_keeps_bound_outsiders(self):
+        await self.enroll()
+        self.ha.entities.append(Entity('other','light.other',('Other',),labels=('voice_bridge',)))
+        self.ha.entities.append(Entity('hidden','light.hidden',('Hidden',)))
+        await self.engine.set_scope('voice_bridge')
+        view=await self.engine.view()
+        self.assertEqual({e['registry_id'] for e in view['entities']},{RID,'other'})
+        row=next(p for p in view['plans'] if p['registry_id']==RID)
+        self.assertEqual(row['reason'],'outside_label_scope')
+        self.assertEqual(len(view['bindings']),1)
+        await self.engine.apply();self.assertFalse(self.amazon.writes)
+    async def test_scope_change_pauses_auto_and_invalidates_preview(self):
+        old=await self.engine.view();self.store.set('auto',True)
+        await self.engine.set_scope('voice_bridge')
+        self.assertFalse(self.store.get('auto'))
+        with self.assertRaisesRegex(ValueError,'stale_preview'):
+            await self.engine.enroll(RID,EID,old['revision'])
+    async def test_unknown_label_does_not_change_scope(self):
+        for invalid in ('missing',None,42):
+            with self.assertRaises(ValueError):await self.engine.set_scope(invalid)
+        self.assertIsNone(self.store.get('scope_label'));self.assertFalse(self.amazon.writes)
+    async def test_removed_label_blocks_enrollment_and_write(self):
+        self.ha.entities=[replace(self.ha.entities[0],labels=('voice_bridge',))]
+        await self.engine.set_scope('voice_bridge');await self.enroll()
+        row=next(p for p in (await self.engine.view())['plans'] if p['action']=='rename')
+        self.ha.entities=[replace(self.ha.entities[0],labels=())]
+        with self.assertRaisesRegex(ValueError,'entity_outside_label_scope'):
+            await self.engine._write(row)
+        view=await self.engine.view()
+        with self.assertRaisesRegex(ValueError,'ambiguous_enrollment'):
+            await self.engine.enroll(RID,EID,view['revision'])
+        self.assertFalse(self.amazon.writes)
+    async def test_label_filter_persists_in_store(self):
+        await self.engine.set_scope('voice_bridge')
+        reopened=Store(self.tmp.name)
+        try:self.assertEqual(reopened.get('scope_label'),'voice_bridge')
+        finally:reopened.close()
+    async def test_unfiltered_mode_preserves_existing_lights(self):
+        await self.engine.set_scope('')
+        view=await self.engine.view()
+        self.assertEqual(len(view['entities']),1);self.assertTrue(view['entities'][0]['in_scope'])
     async def test_enrollment_never_writes(self):
         await self.enroll();self.assertEqual(self.amazon.writes,[])
     async def test_stale_enrollment(self):
@@ -187,6 +229,18 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status,200)
         r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'},headers={'Referer':'http://foreign.invalid/auth/'})
         self.assertEqual(r.status,403)
+    async def test_label_selection_api_is_read_only_and_csrf_protected(self):
+        r=await self.client.get('/api/labels');self.assertEqual(r.status,200)
+        self.assertEqual((await r.json())[0]['label_id'],'voice_bridge')
+        r=await self.client.post('/api/scope',json={'label':'voice_bridge'})
+        self.assertEqual(r.status,403);self.assertIsNone(self.store.get('scope_label'))
+        r=await self.client.post('/api/scope',json={'label':'voice_bridge'},headers=self.headers())
+        self.assertEqual(r.status,200);self.assertEqual(self.store.get('scope_label'),'voice_bridge')
+        self.assertFalse(self.runtime.amazon.writes)
+    async def test_invalid_scope_does_not_fall_back_to_all(self):
+        self.store.set('scope_label','voice_bridge')
+        r=await self.client.post('/api/scope',json={'label':'nonexistent'},headers=self.headers())
+        self.assertEqual(r.status,409);self.assertEqual(self.store.get('scope_label'),'voice_bridge')
     async def test_no_csrf(self):
         r=await self.client.post('/api/auto',json={'enabled':True});self.assertEqual(r.status,403)
     async def test_get_cannot_write(self):

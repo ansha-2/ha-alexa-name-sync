@@ -1,6 +1,6 @@
 """Serialized, optimistic writer. No mutation without durable rollback record."""
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -28,25 +28,39 @@ class Engine:
     async def view(self):
         entities, endpoints = await self.ha.snapshot(), await self.amazon.inventory()
         bindings = self.store.get('bindings', [])
+        scope_label = self.store.get('scope_label', '')
+        bound = {b['registry_id'] for b in bindings}
+        entities = [replace(e, in_scope=not scope_label or scope_label in e.labels)
+                    for e in entities if not scope_label or scope_label in e.labels or e.registry_id in bound]
         plans = plan_all(entities, endpoints, [Binding(b['registry_id'], b['endpoint_id'], b['appliance_id']) for b in bindings])
         baseline = {b['registry_id']: b for b in bindings}
         rows = []
         for p in plans:
             row = asdict(p)
             b = baseline.get(p.registry_id)
-            if b and (b.get('paused') or (p.expected_name is not None and p.expected_name != b['observed_name'])):
+            if b and p.reason != 'outside_label_scope' and (b.get('paused') or (p.expected_name is not None and p.expected_name != b['observed_name'])):
                 row.update(action='blocked', reason='external_change_or_paused')
             rows.append(row)
-        snapshot = {'entities': [asdict(e) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
+        snapshot = {'scope_label': scope_label, 'entities': [asdict(e) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
         snapshot['revision'] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         return snapshot
+
+    async def set_scope(self, label):
+        async with self.lock:
+            if not isinstance(label, str):
+                raise ValueError('invalid_label')
+            labels = await self.ha.labels()
+            if label and label not in {r['label_id'] for r in labels}:
+                raise ValueError('unknown_label')
+            self.store.set('auto', False)
+            self.store.set('scope_label', label)
 
     async def enroll(self, rid, eid, revision):
         async with self.lock:
             v = await self.view()
             if v['revision'] != revision:
                 raise ValueError('stale_preview')
-            entities = [e for e in v['entities'] if e['registry_id'] == rid and e['enabled']]
+            entities = [e for e in v['entities'] if e['registry_id'] == rid and e['enabled'] and e['in_scope']]
             endpoints = [e for e in v['endpoints'] if e['endpoint_id'] == eid and 'LIGHT' in e['types']]
             if len(entities) != 1 or len(endpoints) != 1:
                 raise ValueError('ambiguous_enrollment')
@@ -80,7 +94,10 @@ class Engine:
         # Rate-limit wait may have allowed another writer to change the endpoint.
         if not rollback_of:
             entities = [e for e in await self.ha.snapshot() if e.registry_id == row['registry_id'] and e.enabled]
-            if len(entities) != 1 or primary_alias(entities[0].aliases) != row['desired_name']:
+            scope_label = self.store.get('scope_label', '')
+            if len(entities) != 1 or (scope_label and scope_label not in entities[0].labels):
+                raise ValueError('entity_outside_label_scope')
+            if primary_alias(entities[0].aliases) != row['desired_name']:
                 raise ValueError('concurrent_alias_change')
         before = group_signature(await self.amazon.groups())
         eps = await self.amazon.inventory()
