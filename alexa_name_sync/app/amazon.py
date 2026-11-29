@@ -9,7 +9,7 @@ from pathlib import Path
 from aiohttp import web
 from yarl import URL
 from alexapy import AlexaAPI, AlexaLogin, AlexaProxy
-from alexapy.const import GQL_SET_ENDPOINT_FRIENDLY_NAME
+from alexapy.const import GQL_SET_ENDPOINT_FRIENDLY_NAME, GQL_SMARTHOME_QUERY
 from planner import Endpoint
 from auth_forms import FIELD, HEADER, protect_html, StripFormToken, completion_html
 
@@ -42,6 +42,7 @@ class Amazon:
         self.form_token = None
         self.owner_id = None
         self.flow_id = None
+        self.last_write_receipt = None
 
     @property
     def authenticating(self):
@@ -194,7 +195,19 @@ class Amazon:
 
     async def inventory(self):
         await self.require()
-        rows = await AlexaAPI.get_devices_gql(self.login)
+        # The endpoint's own name can differ from the legacy compatibility record.
+        query = GQL_SMARTHOME_QUERY.replace('            id\n', '            id\n            friendlyName\n', 1)
+        rows = None
+        response = await AlexaAPI._static_request('post', self.login, '/nexus/v1/graphql', data={'query': query})
+        if response is not None:
+            try:
+                body = await response.json(content_type=None)
+                if isinstance(body, dict) and not body.get('errors'):
+                    rows = body.get('data', {}).get('endpoints', {}).get('items')
+            except Exception:
+                pass
+        if not isinstance(rows, list):
+            rows = await AlexaAPI.get_devices_gql(self.login)
         if not isinstance(rows, list) or not rows:
             raise ValueError('amazon_inventory_unavailable')
         result = []
@@ -202,7 +215,10 @@ class Amazon:
             old = row.get('legacyAppliance') or {}
             if not str(row.get('id', '')).startswith('amzn1.alexa.endpoint') or not old.get('applianceId'):
                 raise ValueError('amazon_endpoint_schema_unsupported')
-            result.append(Endpoint(row['id'], old['applianceId'], old['friendlyName'], tuple(old.get('applianceTypes', []))))
+            canonical = row.get('friendlyName')
+            source = 'endpoint' if isinstance(canonical, str) and canonical.strip() else 'legacy'
+            name = canonical if source == 'endpoint' else old['friendlyName']
+            result.append(Endpoint(row['id'], old['applianceId'], name, tuple(old.get('applianceTypes', [])), source, old.get('friendlyName')))
         return result
 
     async def groups(self):
@@ -210,6 +226,7 @@ class Amazon:
         return await AlexaAPI.get_appliance_groups(self.login)
 
     async def rename(self, eid, name):
+        self.last_write_receipt = None
         await self.require()
         reply = await AlexaAPI._static_request('post', self.login, '/nexus/v1/graphql',
             data={'query': GQL_SET_ENDPOINT_FRIENDLY_NAME, 'variables': {'input': {'endpointId': eid, 'friendlyName': name}}}, with_status=True)
@@ -230,8 +247,19 @@ class Amazon:
             if isinstance(errors, list) and any('Cannot query field' in str(e.get('message', '')) for e in errors if isinstance(e, dict)):
                 raise ValueError('amazon_schema_unsupported')
             raise ValueError('amazon_write_rejected')
-        result = body.get('data')
-        return isinstance(result, dict) and isinstance(result.get('setEndpointFriendlyName'), dict)
+        data = body.get('data')
+        result = data.get('setEndpointFriendlyName') if isinstance(data, dict) else None
+        endpoint = result.get('endpoint') if isinstance(result, dict) else None
+        self.last_write_receipt = {
+            'http_status': response.status,
+            'result_present': isinstance(result, dict),
+            'endpoint_matches': isinstance(endpoint, dict) and endpoint.get('id') == eid,
+            'name_matches': isinstance(endpoint, dict) and endpoint.get('friendlyName') == name,
+            'error_present': bool(result.get('error')) if isinstance(result, dict) else False,
+        }
+        if self.last_write_receipt['error_present']:
+            raise ValueError('amazon_write_rejected')
+        return self.last_write_receipt['endpoint_matches'] and self.last_write_receipt['name_matches']
 
     async def close(self):
         if self.login and self.valid:

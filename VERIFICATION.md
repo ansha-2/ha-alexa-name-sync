@@ -179,3 +179,12 @@ DOM cover language switching, cancellation without POST, confirmation with exact
 one POST, verified counts and disabled no-op Apply. This is not a phone acceptance
 test. Recovery tests cover old/new names, changed groups and external edits.
 Real rename acceptance is a separate gate.
+
+## 0.1.8 primary vs legacy names / Nome principale e legacy
+
+Italiano: test sintetici confrontano nome principale e nome legacy divergenti e
+il ripiego quando il mercato non supporta il campo principale. Identità e
+controlli gruppi restano obbligatori; le fonti di lettura sono registrate.
+English: synthetic tests cover differing primary and legacy names and fallback
+when the primary field is unsupported. Identity/group checks remain mandatory;
+write and recovery history records the read-back source.

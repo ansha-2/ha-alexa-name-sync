@@ -27,6 +27,8 @@ class Endpoint:
     appliance_id: str
     name: str
     types: tuple[str, ...] = ("LIGHT",)
+    name_source: str = "legacy"
+    legacy_name: str | None = None
 
 
 @dataclass(frozen=True)
