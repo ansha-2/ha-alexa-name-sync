@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+- Protect Amazon native forms with a session nonce when Origin/Referer are absent.
+- Strip the nonce before forwarding; bind authentication to its initiating admin.
+- Reject missing/invalid nonce and conflicting origins before contacting Amazon.
+- Restore the login link after panel reload; disable conflicting operations and
+  allow an explicit restart of the login attempt.
+- Multipart authentication forms fail closed; ordinary URL-encoded forms supported.
+
 ## 0.1.1
 
 - Fix login when browser/WebView omits Origin or sends an opaque origin.

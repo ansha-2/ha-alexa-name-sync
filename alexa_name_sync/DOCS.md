@@ -1,4 +1,4 @@
-# Installation and operation — 0.1.1 pilot
+# Installation and operation — 0.1.2 pilot
 
 ## Repository installation and updates
 
@@ -6,7 +6,7 @@ Once the repository is public and the reviewed release is on main, add
 `https://github.com/ansha-2/ha-alexa-name-sync` in the HA Store repository dialog,
 then install this app from that section. Source builds locally; future version
 changes appear as standard HA updates. Check the version in the panel before
-retrying login; the missing-Origin correction is in **0.1.1**.
+retrying login; the missing-Origin correction is in **0.1.2**.
 
 If switching from the local app, stop `local_alexa_name_sync` first. Repository
 apps use a different slug/data directory. Sign in again in the new app rather than
@@ -129,3 +129,12 @@ there is no unattended password or MFA submission.
 If installation fails, save the generic build error and app version. Never share
 `/data`, cookies, OAuth URLs, form content or a raw authenticated network capture.
 Removing/stopping this app does not remove your HA aliases or Alexa devices.
+
+### Accesso aperto o modulo scaduto
+
+Durante l'accesso, completa la verifica nella scheda Amazon e poi usa
+**Chiudi accesso e ricarica**. Ricaricare il pannello ripristina il link alla
+scheda; le operazioni sulle luci rimangono bloccate durante l'accesso. Per
+ricominciare, reinserisci l'email e conferma **Ricomincia accesso**. Dopo un
+aggiornamento o una scadenza chiudi le vecchie schede Amazon e aprine una nuova
+dal pannello. Password e OTP si inseriscono esclusivamente nella scheda Amazon.

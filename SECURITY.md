@@ -44,3 +44,12 @@ results; no infinite correction loop is implemented. Routines need live acceptan
 Dependencies and base are pinned for repeatability, not permanently frozen for
 security. Review updates and rerun tests before updating the lock/digest. License
 selection, a public distribution channel and automatic update CI are not enabled.
+
+### Proxied login forms
+
+Each login attempt uses a random synchronizer nonce, bound to the initiating HA
+administrator. URL-encoded POST forms carry it as a hidden field; same-proxy
+fetch/XHR carries it as a header. Both are removed before forwarding to Amazon.
+Origin/Referer are additional checks when present; missing headers never bypass
+nonce validation. No token is added to GET URLs or foreign forms. Multipart
+authentication submissions are unsupported and rejected before upstream access.
