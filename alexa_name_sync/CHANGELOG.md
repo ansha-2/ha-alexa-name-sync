@@ -1,3 +1,11 @@
+# 0.1.13
+
+- Compact expandable device rows, with name/status first and controls inside details.
+- Count filters prioritize missing aliases and blocked/proposed/aligned entities.
+- Direct shortcut to select the entity for explicit binding; never writes automatically.
+- Display pagination (20 rows), mobile toolbar and compact connection indicators.
+- Advanced synchronization and history collapse independently. IT/EN parity retained.
+
 # 0.1.12
 
 - Inventory light, switch, automation, cover, sensor and binary_sensor entities.

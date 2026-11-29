@@ -6,7 +6,7 @@
 
 Add-on Home Assistant per sincronizzare il **primo elemento della lista Alias**
 di un’entità HA supportata con il nome del dispositivo Alexa associato esplicitamente. Mantiene
-nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.12**.
+nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.13**.
 
 - Interfaccia **Italiano / English**, preferenza conservata nel browser.
 - Filtro per etichetta delle entità HA; associazioni fuori filtro conservate ma bloccate.
@@ -28,7 +28,7 @@ Non pubblicare password, cookie, token o inventari nei sorgenti, issue o log.
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.12 experimental pilot, installable from the HA Store repository.** Synthetic
+**0.1.13 experimental pilot, installable from the HA Store repository.** Synthetic
 tests cover runtime and browser proxy; actual Supervisor installation, HA registry
 access and Ingress protection have also been checked. Amazon/MFA, voice and name
 persistence remain separate acceptance checks; see `VERIFICATION.md`.
@@ -172,3 +172,18 @@ endpoint/appliance identities, primary alias, collisions, groups and read-back a
 checked before/after writes. HA label scope is not the bridge inventory: labels
 may contain entities the bridge does not expose. Inventory presence is not proof
 of physical connectivity. Existing bindings persist; no renames during upgrade.
+
+## 0.1.13 · Compact mobile view / Vista mobile compatta
+
+IT: Ogni riga mostra nome, tipo e stato. Toccare la riga apre nome Alexa, alias,
+identificativo HA, motivo dello stato e azioni. I conteggi filtrano la sola vista;
+“senza alias” evidenzia le attività rimaste. La scorciatoia di associazione seleziona
+l’entità nella configurazione, senza creare binding o rinominare. Elenco paginato
+a 20 righe; Applica considera sempre tutte le proposte dell’anteprima, anche nelle
+altre pagine. Sincronizzazione avanzata e storico sono espandibili.
+
+EN: Compact rows show name, type and status; tap to expand aliases, Alexa name,
+HA identity, reason and actions. Count filters affect display only. The binding
+shortcut selects the entity in settings without creating a binding or rename.
+Display pages contain at most 20 rows; Apply still confirms every preview rename
+including hidden pages. Advanced synchronization and history are collapsible.
