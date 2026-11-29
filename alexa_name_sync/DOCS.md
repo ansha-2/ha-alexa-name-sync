@@ -1,6 +1,19 @@
-# Installation and operation — 0.1.0 pilot
+# Installation and operation — 0.1.1 pilot
 
-## Install from the private repository
+## Repository installation and updates
+
+Once the repository is public and the reviewed release is on main, add
+`https://github.com/ansha-2/ha-alexa-name-sync` in the HA Store repository dialog,
+then install this app from that section. Source builds locally; future version
+changes appear as standard HA updates. Check the version in the panel before
+retrying login; the missing-Origin correction is in **0.1.1**.
+
+If switching from the local app, stop `local_alexa_name_sync` first. Repository
+apps use a different slug/data directory. Sign in again in the new app rather than
+copying credentials into source files. Do not enable both writers simultaneously.
+Keep the old app available for rollback until the new one has been verified.
+
+## Local installation while repository access is private
 
 1. Download the reviewed `feature/bootstrap` source from GitHub while signed in.
    Check the commit against the accompanying verification report. Do not use a
@@ -16,9 +29,17 @@
 4. Start it manually. Keep “Start on boot” off until the pilot passes. Open Web UI.
    No HA Core, bridge, VM or host restart is needed.
 
-The repository stays private. Adding its GitHub URL to the store will not grant
-Supervisor access; local copying intentionally avoids storing GitHub credentials
-on HA. There is no published container or automatic source update channel.
+While the repository is private, its URL alone does not grant Supervisor access.
+Local copying avoids storing GitHub credentials on HA. No container image is
+published; repository installs are also built locally.
+
+## Login browser compatibility
+
+Protected API calls carry a CSRF token and a validated `X-Browser-Origin` from the
+panel. An absent/opaque native Origin does not block those calls. A conflicting
+explicit Origin or cross-site Fetch Metadata is rejected. Native Amazon form POSTs
+still need same-origin Origin or Referer. Do not disable these checks or add tokens
+to URLs to bypass a failed login.
 
 ## Connect and enroll
 

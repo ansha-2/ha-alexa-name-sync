@@ -146,9 +146,45 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.client=TestClient(TestServer(make_app(self.runtime,trusted=('127.0.0.1',))),headers={'X-Remote-User-Id':'user-example'});await self.client.start_server()
     async def asyncTearDown(self):
         await self.client.close();self.store.close();self.tmp.cleanup()
-    def headers(self): return {'X-CSRF-Token':self.runtime.csrf,'Origin':'http://example.invalid'}
+    def headers(self): return {'X-CSRF-Token':self.runtime.csrf,'Origin':'http://example.invalid','X-Browser-Origin':'http://example.invalid'}
     async def test_non_admin_denied(self):
         r=await self.client.get('/',headers={'X-Remote-User-Id':'non-admin'})
+        self.assertEqual(r.status,403)
+    async def test_missing_origin_with_csrf_and_browser_origin(self):
+        headers=self.headers();headers.pop('Origin')
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,200)
+    async def test_opaque_origin_with_csrf_and_browser_origin(self):
+        headers=dict(self.headers(),Origin='null')
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,200)
+    async def test_missing_origin_still_requires_csrf(self):
+        r=await self.client.post('/api/auto',json={'enabled':False},headers={'X-Browser-Origin':'http://example.invalid'})
+        self.assertEqual(r.status,403)
+    async def test_conflicting_origin_rejected(self):
+        headers=dict(self.headers(),Origin='https://foreign.invalid')
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,403)
+    async def test_cross_site_rejected(self):
+        headers=dict(self.headers(),**{'Sec-Fetch-Site':'cross-site'})
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,403)
+    async def test_login_without_origin_uses_checked_browser_context(self):
+        self.runtime.amazon.begin=AsyncMock()
+        headers=self.headers();headers.pop('Origin');headers['X-Ingress-Path']='/api/hassio_ingress/synthetic'
+        r=await self.client.post('/api/login',json={'email':'example@example.invalid','market':'amazon.it'},headers=headers)
+        self.assertEqual(r.status,200)
+        self.runtime.amazon.begin.assert_awaited_once_with('example@example.invalid','amazon.it','http://example.invalid/api/hassio_ingress/synthetic/amazon/')
+    async def test_invalid_browser_origin_rejected(self):
+        for origin in ('null','file:///tmp/example','https://user:password@example.invalid','https://example.invalid/path','https://example.invalid?x=1'):
+            headers=self.headers();headers.pop('Origin');headers['X-Browser-Origin']=origin
+            r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+            self.assertEqual(r.status,403,origin)
+    async def test_native_form_missing_origin_requires_same_origin_referer(self):
+        self.runtime.amazon.authenticating=True;self.runtime.amazon.base=URL('http://example.invalid/auth/')
+        r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'},headers={'Referer':'http://example.invalid/auth/'})
+        self.assertEqual(r.status,200)
+        r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'})
         self.assertEqual(r.status,403)
     async def test_no_csrf(self):
         r=await self.client.post('/api/auto',json={'enabled':True});self.assertEqual(r.status,403)

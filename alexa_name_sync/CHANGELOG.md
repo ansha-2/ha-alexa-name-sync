@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Fix login when browser/WebView omits Origin or sends an opaque origin.
+- Keep mandatory CSRF and administrator/peer checks; reject conflicting origins.
+- Validate browser-provided callback origin; preserve same-origin native form checks.
+- Prepare repository installation and HA Store version updates.
+
 ## 0.1.0
 
 - First local-install pilot: Ingress UI, dedicated Amazon login, ordered HA aliases.

@@ -9,7 +9,11 @@ actual TCP peer. Unknown or non-administrator Ingress identities are denied; Cor
 is read and cached for at most 60 seconds. Sidebar visibility alone is not treated
 as authorization. The Supervisor Core token has administrator scope, although this
 application only sends registry/user-list reads. It is a privileged runtime secret
-and is never sent to the browser. All writes use POST and a per-process CSRF token. Amazon browser
+and is never sent to the browser. Protected API writes use POST and a per-process CSRF token plus a validated
+browser-origin header. This supports WebViews/proxies that omit Origin or send
+`null`; an explicit conflicting Origin or cross-site Fetch Metadata is rejected.
+The browser-origin value is callback metadata, never an authentication credential.
+Native Amazon forms require same-origin Origin or Referer. Amazon browser
 forms are confined to the short-lived authenticated proxy route; other privileged
 operations are blocked during login. No arbitrary session upload/import is offered.
 

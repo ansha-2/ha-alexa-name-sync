@@ -48,6 +48,30 @@ class Runtime:
                 self.error = 'sync_stopped_review_connections_and_history'
 
 
+def checked_origin(value):
+    """Accept only a bare HTTP(S) browser origin; never credentials or a URL path."""
+    try:
+        url = URL(value)
+        if (url.scheme not in ('http', 'https') or not url.host or
+                url.user is not None or url.password is not None or
+                url.path not in ('', '/') or url.query_string or url.fragment):
+            raise ValueError('invalid_origin')
+        _ = url.port
+        return url.origin()
+    except (TypeError, ValueError):
+        raise web.HTTPForbidden(text='Valid browser origin required; reload the panel') from None
+
+
+def referer_origin(value):
+    try:
+        url = URL(value)
+        if url.user is not None or url.password is not None:
+            raise ValueError('invalid_referer')
+        return checked_origin(str(url.origin()))
+    except (TypeError, ValueError):
+        raise web.HTTPForbidden(text='Same-origin form context required') from None
+
+
 def make_app(runtime, trusted=('172.30.32.2',)):
     @web.middleware
     async def guard(request, handler):
@@ -63,16 +87,24 @@ def make_app(runtime, trusted=('172.30.32.2',)):
         if not allowed:
             raise web.HTTPForbidden(text='Known Home Assistant administrator required; reopen the panel')
         if request.method not in ('GET', 'HEAD'):
-            origin = request.headers.get('Origin', '')
-            if not origin or URL(origin).scheme not in ('http', 'https'):
-                raise web.HTTPForbidden(text='Origin required')
-            # Amazon forms use the proxy's same browser origin, never a foreign site.
-            expected = runtime.amazon.base.origin() if runtime.amazon.authenticating else None
-            if expected and URL(origin).origin() != expected:
-                raise web.HTTPForbidden(text='Origin mismatch')
+            if request.headers.get('Sec-Fetch-Site') == 'cross-site':
+                raise web.HTTPForbidden(text='Cross-site request denied')
+            raw_origin = request.headers.get('Origin', '')
             if not request.path.startswith('/amazon/'):
+                # CSRF is mandatory even when a WebView/proxy omits Origin.
                 if not secrets.compare_digest(request.headers.get('X-CSRF-Token', ''), runtime.csrf):
                     raise web.HTTPForbidden(text='Reload page')
+                browser_origin = checked_origin(request.headers.get('X-Browser-Origin') or raw_origin)
+                if raw_origin and raw_origin != 'null' and checked_origin(raw_origin) != browser_origin:
+                    raise web.HTTPForbidden(text='Origin mismatch')
+            else:
+                # Native Amazon form posts cannot add our custom headers. An
+                # absent/opaque Origin must have a same-origin Referer instead.
+                browser_origin = checked_origin(raw_origin) if raw_origin and raw_origin != 'null' else referer_origin(request.headers.get('Referer', ''))
+            expected = runtime.amazon.base.origin() if runtime.amazon.authenticating else None
+            if expected and browser_origin != expected:
+                raise web.HTTPForbidden(text='Origin mismatch')
+            request['browser_origin'] = browser_origin
         try:
             if request.path.startswith('/api/') and runtime.amazon.authenticating and request.path not in ('/api/status', '/api/cancel'):
                 raise web.HTTPConflict(text='Complete or cancel authentication first')
@@ -83,7 +115,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             runtime.error = 'operation_failed_no_automatic_retry'
             response = web.json_response({'error': runtime.error}, status=409)
         response.headers['Cache-Control'] = 'no-store'
-        response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['Referrer-Policy'] = 'strict-origin' if request.path.startswith('/amazon/') else 'no-referrer'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         if not request.path.startswith('/amazon/'):
             response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
@@ -110,7 +142,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             runtime.store.set('auto', False)
             return web.json_response({'ok': True})
         if op == 'login':
-            origin = URL(request.headers['Origin'])
+            origin = request['browser_origin']
             prefix = request.headers.get('X-Ingress-Path', '')
             if not prefix.startswith('/api/hassio_ingress/') or '..' in prefix or '?' in prefix or '#' in prefix:
                 raise ValueError('invalid_ingress_path')

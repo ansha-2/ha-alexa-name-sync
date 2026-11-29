@@ -3,7 +3,7 @@
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.0 pilot: source package ready for local installation.** Synthetic integration
+**0.1.1 pilot: source package ready for local installation.** Synthetic integration
 tests cover the runtime and browser proxy. A real Supervisor installation and
 Amazon/MFA/persistence pilot are separate acceptance checks; see `VERIFICATION.md`.
 No production installation or Amazon rename is performed by developing this repo.
@@ -42,13 +42,28 @@ Names are limited to 128 characters, without controls, `#` or `_` as application
 policy. Amazon's unofficial APIs can change. Group membership is checked after
 writes; routine behavior and bridge persistence require the real pilot.
 
-## Private repository distribution
+## Installation and updates
 
-Supervisor cannot anonymously clone this private repository. Do not put GitHub
-credentials into a repository URL or add-on options. Download the reviewed source
-using your authenticated GitHub browser, then copy just `alexa_name_sync/` to
-`/addons/alexa_name_sync` on HA. This is a local build, with no GHCR dependency.
-`python3 tools/package.py` creates a deterministic source-only tar in `dist/`.
+After this repository is public and the reviewed code is on `main`, add:
+
+```text
+https://github.com/ansha-2/ha-alexa-name-sync
+```
+
+in Settings → Apps/Add-on Store → Repositories. Install **Alexa Name Sync** from
+that repository. Later version changes are offered as ordinary HA Store updates;
+the image builds locally using the pinned dependencies. No GitHub credentials,
+Actions workflow or public container registry are required.
+
+A previous **local** installation (`local_alexa_name_sync`) is a separate app
+with separate private storage. Stop it before configuring the repository version.
+Sign in again in the repository app; do not move cookies through Git or source
+archives. Keep the local app until the new one passes its pilot, then remove it
+when no longer needed. Do not run both automatic writers concurrently.
+
+If the repository is still private, use the local source folder described in
+`alexa_name_sync/DOCS.md`. `python3 tools/package.py` makes an allowlisted source-only
+tar in `dist/`. Neither installation path stores private state in this repository.
 
 ## Development
 
@@ -72,4 +87,5 @@ References: [HA aliases](https://www.home-assistant.io/voice_control/aliases/),
 [Ingress](https://contributors.home-assistant.io/apps/guides/ingress/),
 [AlexaPy](https://pypi.org/project/AlexaPy/1.38.0/).
 
-No open-source license selected; private pilot distribution only.
+No open-source license selected. Repository visibility does not change runtime
+credential handling or grant a new software license.

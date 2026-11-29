@@ -1,4 +1,26 @@
-# Verification — 0.1.0 pilot
+# Verification
+
+## 0.1.1 correction — 2026-11-29
+
+69 synthetic tests pass in the isolated development environment. Eight added
+regression tests exercise missing/opaque Origin with valid CSRF, missing CSRF,
+conflicting origin, cross-site metadata, invalid callback origins, login URL
+construction and native form Referer fallback. The installed 0.1.0 source matched
+the development baseline before any change. Actual browser header loss is not
+attributed to a specific proxy without a sanitized request capture.
+
+Pre-publication audit reviewed the four existing commits (35 changed-file patches,
+30 distinct source paths, 127022 patch characters). No credential/session artifacts,
+JWT/Amazon OAuth values, private key blocks, personal inventory markers or non-fixture
+account emails were found. Real runtime state and the separate prototype are not
+part of the Git tree or the package. Only reserved-domain synthetic account/cookie
+fixtures are present in tests. This is a scoped source/history review, not an
+independent security audit or a forensic proof about every possible secret format.
+
+Container, deployment and public-channel results are recorded in the HOME delivery
+report; earlier 0.1.0 evidence below remains identified by its original image ID.
+
+## 0.1.0 pilot evidence
 
 Date: 2026-11-28 UTC. Synthetic inputs only; no real HA or Amazon session used.
 
