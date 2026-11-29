@@ -5,8 +5,8 @@
 ## Italiano
 
 Add-on Home Assistant per sincronizzare il **primo elemento della lista Alias**
-di una luce con il nome del dispositivo Alexa associato esplicitamente. Mantiene
-nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.11**.
+di un’entità HA supportata con il nome del dispositivo Alexa associato esplicitamente. Mantiene
+nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.12**.
 
 - Interfaccia **Italiano / English**, preferenza conservata nel browser.
 - Filtro per etichetta delle entità HA; associazioni fuori filtro conservate ma bloccate.
@@ -15,7 +15,7 @@ nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.11**.
 - Anteprima, conferma dentro il pannello e conteggio delle rinomine verificate.
 - Auto inizialmente spento; esiti non verificati bloccano le scritture fino al
   controllo di nome, identità e gruppi. Storico privato e ripristino controllato.
-- Solo luci, non nomi Echo. API Amazon non ufficiali; nessuna licenza open source
+- Luci, prese/switch, automazioni, tapparelle e sensori con classe supportata; non nomi Echo. API Amazon non ufficiali; nessuna licenza open source
   ancora scelta. Visibilità pubblica del repository non equivale a licenza.
 
 Aggiungi questo repository allo Store HA, installa, apri il pannello come
@@ -28,7 +28,7 @@ Non pubblicare password, cookie, token o inventari nei sorgenti, issue o log.
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.11 experimental pilot, installable from the HA Store repository.** Synthetic
+**0.1.12 experimental pilot, installable from the HA Store repository.** Synthetic
 tests cover runtime and browser proxy; actual Supervisor installation, HA registry
 access and Ingress protection have also been checked. Amazon/MFA, voice and name
 persistence remain separate acceptance checks; see `VERIFICATION.md`.
@@ -41,7 +41,7 @@ languages. Apply uses an in-page confirmation and reports verified rename counts
 
 1. Install the local add-on using [these instructions](alexa_name_sync/DOCS.md).
 2. Open its Home Assistant Ingress panel and sign in to Amazon in a separate tab.
-3. Refresh the preview. Select one HA light and its Alexa endpoint, then confirm
+3. Refresh the preview. Select one supported HA entity and its Alexa endpoint, then confirm
    that they represent the same physical light. No name-based automatic pairing.
 4. Put the intended human name first in that entity's HA aliases. A computed
    default (`null`) first means no automatic name; move the human alias ahead.
@@ -136,7 +136,7 @@ renames, listed in confirmation. “Already aligned” describes the current nam
 not a write performed by the add-on; verified operations appear in history.
 Excluded devices never enter the plan. Connection and binding settings expand.
 
-## 0.1.11 connection status / Stato connessioni
+## 0.1.12 connection status / Stato connessioni
 
 IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
 necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima
@@ -149,3 +149,26 @@ The timestamp is the panel’s last status read, not a new Amazon authentication
 Status refreshes every 30 seconds while visible and on return. Failed reads show
 unavailable status and disable operations until connectivity recovers. Synthetic
 UI checks cover available, pending, missing and failed states in IT/EN.
+
+## 0.1.12 · Entity types / Tipi di entità
+
+IT: Inventario light, switch, automation, cover, sensor e binary_sensor. I tipi
+Alexa ammessi dipendono dal dominio e, per i sensori, dalla device_class HA:
+temperatura, umidità, contatto/apertura e movimento. Classi sconosciute o non
+supportate restano visibili ma bloccate. Il selettore Alexa mostra solo endpoint
+compatibili non associati. Un’associazione richiede conferma esplicita: identità
+HA registry, endpoint e appliance Alexa vengono poi ricontrollati. Alias principale,
+collisioni, modifiche esterne, gruppi e rilettura rimangono obbligatori. Nessuna
+associazione automatica per nome. Il filtro HA è distinto dall’inventario effettivo
+del Matter Hub: un’etichetta può includere anche entità non esposte dal bridge.
+La presenza nell’inventario non certifica raggiungibilità fisica o connettività.
+
+EN: Inventory includes light, switch, automation, cover, sensor and binary_sensor.
+Alexa type compatibility depends on domain and sensor device_class. Supported
+classes include temperature, humidity, contact/opening and motion. Unknown classes
+remain visible and blocked. The selector lists compatible, unbound Alexa endpoints.
+Bindings require explicit confirmation, never friendly-name guessing. Registry,
+endpoint/appliance identities, primary alias, collisions, groups and read-back are
+checked before/after writes. HA label scope is not the bridge inventory: labels
+may contain entities the bridge does not expose. Inventory presence is not proof
+of physical connectivity. Existing bindings persist; no renames during upgrade.

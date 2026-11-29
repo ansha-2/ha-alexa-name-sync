@@ -1,3 +1,11 @@
+# 0.1.12
+
+- Inventory light, switch, automation, cover, sensor and binary_sensor entities.
+- Explicit class/type compatibility for lights, plugs/switches, blinds, temperature, humidity, contact and motion sensors.
+- Alexa selector filtered by selected HA type; enrollment and pre-write type checks.
+- Unknown sensor classes remain visible and blocked. No guessed bindings.
+- Default device view shows entities included by HA label.
+
 # 0.1.11
 
 - Clear the compact connection status as well as the cards after a failed read.

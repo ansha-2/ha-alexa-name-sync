@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.11
+# Alexa Name Sync 0.1.12
 
 [Italiano](#italiano) · [English](#english)
 
@@ -56,7 +56,7 @@ l'alias desiderato al primo posto**. Il nome tecnico e l'entity_id HA restano ug
 Gli altri alias restano utilizzabili da Assist. Nessun prefisso o suffisso richiesto.
 
 Aggiorna l'anteprima e associa esplicitamente una luce HA al suo dispositivo Alexa.
-Verifica che siano la stessa luce: nessun abbinamento automatico per nome. Il lato
+Verifica che siano la stessa entità esposta: nessun abbinamento automatico per nome. Il lato
 Alexa mostra le luci non ancora associate, poiché non conosce l'etichetta HA.
 Solo `light.*` e endpoint Alexa `LIGHT` sono supportati; non i nomi degli Echo.
 
@@ -139,7 +139,7 @@ commit and SHA-256. No Core or bridge restart is required.
 
 ### Filter, aliases and binding
 
-Select the label applied to **light entities** by Matter Hub and **Save filter**.
+Select the label applied to **HA entities** by Matter Hub and **Save filter**.
 Labels come from HA; no personal label is hardcoded. Saving pauses automatic mode.
 Existing out-of-filter bindings remain visible but blocked; label removal is
 rechecked immediately before writing. **All lights** removes the filter without
@@ -151,7 +151,7 @@ default name is first, a later alias is not selected. Open the HA entity → Set
 alias first**. Technical HA names and entity IDs stay unchanged. Other aliases
 remain available to Assist. No machine prefix/suffix is needed.
 
-Refresh preview and explicitly bind the HA light to its Alexa device after checking
+Refresh preview and explicitly bind the supported HA entity to its Alexa device after checking
 they are the same physical light. Never matched automatically by name. The Alexa
 selector contains unbound lights because Amazon does not know HA labels. Only
 `light.*` and Alexa `LIGHT` endpoints are supported, not Echo speaker names.
@@ -210,7 +210,7 @@ renames, listed in confirmation. “Already aligned” describes the current nam
 not a write performed by the add-on; verified operations appear in history.
 Excluded devices never enter the plan. Connection and binding settings expand.
 
-## 0.1.11 connection status / Stato connessioni
+## 0.1.12 connection status / Stato connessioni
 
 IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
 necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima
@@ -223,3 +223,26 @@ The timestamp is the panel’s last status read, not a new Amazon authentication
 Status refreshes every 30 seconds while visible and on return. Failed reads show
 unavailable status and disable operations until connectivity recovers. Synthetic
 UI checks cover available, pending, missing and failed states in IT/EN.
+
+## 0.1.12 · Entity types / Tipi di entità
+
+IT: Inventario light, switch, automation, cover, sensor e binary_sensor. I tipi
+Alexa ammessi dipendono dal dominio e, per i sensori, dalla device_class HA:
+temperatura, umidità, contatto/apertura e movimento. Classi sconosciute o non
+supportate restano visibili ma bloccate. Il selettore Alexa mostra solo endpoint
+compatibili non associati. Un’associazione richiede conferma esplicita: identità
+HA registry, endpoint e appliance Alexa vengono poi ricontrollati. Alias principale,
+collisioni, modifiche esterne, gruppi e rilettura rimangono obbligatori. Nessuna
+associazione automatica per nome. Il filtro HA è distinto dall’inventario effettivo
+del Matter Hub: un’etichetta può includere anche entità non esposte dal bridge.
+La presenza nell’inventario non certifica raggiungibilità fisica o connettività.
+
+EN: Inventory includes light, switch, automation, cover, sensor and binary_sensor.
+Alexa type compatibility depends on domain and sensor device_class. Supported
+classes include temperature, humidity, contact/opening and motion. Unknown classes
+remain visible and blocked. The selector lists compatible, unbound Alexa endpoints.
+Bindings require explicit confirmation, never friendly-name guessing. Registry,
+endpoint/appliance identities, primary alias, collisions, groups and read-back are
+checked before/after writes. HA label scope is not the bridge inventory: labels
+may contain entities the bridge does not expose. Inventory presence is not proof
+of physical connectivity. Existing bindings persist; no renames during upgrade.

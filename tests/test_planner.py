@@ -95,9 +95,22 @@ class PlannerTests(unittest.TestCase):
         other = replace(ENDPOINT, endpoint_id="amzn1.alexa.endpoint.duplicate")
         self.assertEqual(self.one(endpoints=[ENDPOINT, other]).reason, "appliance_identity_ambiguous")
 
-    def test_disabled_or_nonlight(self):
-        for entity in [replace(ENTITY, enabled=False), replace(ENTITY, entity_id="switch.test")]:
-            self.assertEqual(self.one(entity).reason, "entity_outside_pilot_scope")
+    def test_disabled_entity(self):
+        self.assertEqual(self.one(replace(ENTITY, enabled=False)).reason, 'entity_disabled')
+
+    def test_all_bridge_type_families(self):
+        cases=[('light',None,'LIGHT'),('switch',None,'SMARTPLUG'),
+               ('automation',None,'SMARTPLUG'),('cover',None,'INTERIOR_BLIND'),
+               ('sensor','temperature','TEMPERATURE_SENSOR'),
+               ('binary_sensor','door','CONTACT_SENSOR')]
+        for domain,cls,typ in cases:
+            entity=replace(ENTITY,entity_id=domain+'.example',device_class=cls)
+            self.assertEqual(self.one(entity,endpoints=[replace(ENDPOINT,types=(typ,))]).action,Action.RENAME)
+            self.assertEqual(self.one(entity,endpoints=[replace(ENDPOINT,types=('ECHO',))]).reason,'endpoint_identity_or_type_mismatch')
+
+    def test_unknown_sensor_classes_fail_closed(self):
+        for cls in [None,'power','energy','unknown']:
+            self.assertEqual(self.one(replace(ENTITY,entity_id='sensor.example',device_class=cls)).reason,'unsupported_entity_type')
 
     def test_inputs_unchanged(self):
         entities, endpoints, bindings = [ENTITY], [ENDPOINT], [BINDING]

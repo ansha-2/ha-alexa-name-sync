@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from errors import safe_error
-from planner import Binding, Action, plan_all, normalized, primary_alias
+from planner import Binding, Action, plan_all, normalized, primary_alias, compatible, compatible_types
 
 
 def group_signature(groups):
@@ -44,7 +44,7 @@ class Engine:
             if b and p.reason != 'outside_label_scope' and (b.get('paused') or (p.expected_name is not None and p.expected_name != b['observed_name'])):
                 row.update(action='blocked', reason='external_change_or_paused')
             rows.append(row)
-        snapshot = {'scope_label': scope_label, 'entities': [asdict(e) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
+        snapshot = {'scope_label': scope_label, 'entities': [dict(asdict(e), compatible_types=compatible_types(e)) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
         snapshot['revision'] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         # Display-only catalog: excluded entities never enter plans or the revision.
         snapshot['excluded_entities'] = excluded
@@ -66,7 +66,10 @@ class Engine:
             if v['revision'] != revision:
                 raise ValueError('stale_preview')
             entities = [e for e in v['entities'] if e['registry_id'] == rid and e['enabled'] and e['in_scope']]
-            endpoints = [e for e in v['endpoints'] if e['endpoint_id'] == eid and 'LIGHT' in e['types']]
+            endpoints = [e for e in v['endpoints'] if e['endpoint_id'] == eid]
+            if len(entities) == 1 and len(endpoints) == 1:
+                if not set(entities[0]['compatible_types']).intersection(endpoints[0]['types']):
+                    raise ValueError('endpoint_identity_or_type_mismatch')
             if len(entities) != 1 or len(endpoints) != 1:
                 raise ValueError('ambiguous_enrollment')
             bindings = v['bindings']
@@ -105,6 +108,8 @@ class Engine:
             scope_label = self.store.get('scope_label', '')
             if len(entities) != 1 or (scope_label and scope_label not in entities[0].labels):
                 raise ValueError('entity_outside_label_scope')
+            if not compatible_types(entities[0]):
+                raise ValueError('unsupported_entity_type')
             if primary_alias(entities[0].aliases) != row['desired_name']:
                 raise ValueError('concurrent_alias_change')
         before = group_signature(await self.amazon.groups())
@@ -113,6 +118,8 @@ class Engine:
         binding = next(b for b in self.store.get('bindings', []) if b['registry_id'] == row['registry_id'])
         if binding['endpoint_id'] != row['endpoint_id'] or len(matches) != 1 or matches[0].appliance_id != binding['appliance_id'] or matches[0].name != row['expected_name']:
             raise ValueError('concurrent_endpoint_change')
+        if not rollback_of and not compatible(entities[0], matches[0]):
+            raise ValueError('endpoint_identity_or_type_mismatch')
         if any(e.endpoint_id != row['endpoint_id'] and normalized(e.name) == normalized(row['desired_name']) for e in eps):
             raise ValueError('name_collision')
         entry = self.store.prepare(dict(row, appliance_id=binding['appliance_id'], groups=before, name_source=matches[0].name_source,

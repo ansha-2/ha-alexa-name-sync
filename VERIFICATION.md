@@ -216,3 +216,26 @@ The timestamp is the panel’s last status read, not a new Amazon authentication
 Status refreshes every 30 seconds while visible and on return. Failed reads show
 unavailable status and disable operations until connectivity recovers. Synthetic
 UI checks cover available, pending, missing and failed states in IT/EN.
+
+## 0.1.12 · Entity types / Tipi di entità
+
+IT: Inventario light, switch, automation, cover, sensor e binary_sensor. I tipi
+Alexa ammessi dipendono dal dominio e, per i sensori, dalla device_class HA:
+temperatura, umidità, contatto/apertura e movimento. Classi sconosciute o non
+supportate restano visibili ma bloccate. Il selettore Alexa mostra solo endpoint
+compatibili non associati. Un’associazione richiede conferma esplicita: identità
+HA registry, endpoint e appliance Alexa vengono poi ricontrollati. Alias principale,
+collisioni, modifiche esterne, gruppi e rilettura rimangono obbligatori. Nessuna
+associazione automatica per nome. Il filtro HA è distinto dall’inventario effettivo
+del Matter Hub: un’etichetta può includere anche entità non esposte dal bridge.
+La presenza nell’inventario non certifica raggiungibilità fisica o connettività.
+
+EN: Inventory includes light, switch, automation, cover, sensor and binary_sensor.
+Alexa type compatibility depends on domain and sensor device_class. Supported
+classes include temperature, humidity, contact/opening and motion. Unknown classes
+remain visible and blocked. The selector lists compatible, unbound Alexa endpoints.
+Bindings require explicit confirmation, never friendly-name guessing. Registry,
+endpoint/appliance identities, primary alias, collisions, groups and read-back are
+checked before/after writes. HA label scope is not the bridge inventory: labels
+may contain entities the bridge does not expose. Inventory presence is not proof
+of physical connectivity. Existing bindings persist; no renames during upgrade.
