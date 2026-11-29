@@ -40,10 +40,16 @@ class Amazon:
         self.expiry_task = None
         self.form_token = None
         self.owner_id = None
+        self.flow_id = None
 
     @property
     def authenticating(self):
         return self.proxy is not None and time.monotonic() < self.deadline
+
+    @property
+    def auth_url(self):
+        # Public cache key, not an authentication/CSRF credential.
+        return './amazon/?_ha_flow=' + self.flow_id if self.authenticating and self.flow_id else None
 
     async def restore(self):
         account = self.store.get('account')
@@ -88,6 +94,7 @@ class Amazon:
             self.base = URL(base)
             self.proxy = AlexaProxy(self.login, base)
             self.form_token = secrets.token_urlsafe(32)
+            self.flow_id = secrets.token_urlsafe(12)
             self.proxy.interceptors = [*self.proxy.interceptors, StripFormToken()]
             # No start_proxy: embed its supported aiohttp handler behind Ingress.
             self.login.proxy_url = str(self.proxy.access_url())
@@ -119,7 +126,9 @@ class Amazon:
 
     async def handler(self, request):
         async with self.auth_lock:
-            if not self.authenticating:
+            if (not self.authenticating or
+                    (request.match_info.get('tail', '') == '' and request.query.get('_ha_flow') is not None
+                     and request.query['_ha_flow'] != self.flow_id)):
                 # Completed, expired or restarted tabs return to the local panel.
                 # Derive the path from trusted Ingress, not volatile login state.
                 prefix = request.headers.get('X-Ingress-Path', '').rstrip('/')
@@ -131,7 +140,7 @@ class Amazon:
             path = self.base.path.rstrip('/') + '/' + request.match_info.get('tail', '')
             headers = request.headers.copy()
             header_token = headers.pop(HEADER, '')
-            cloned = request.clone(rel_url=self.base.with_path(path).with_query(request.query), scheme=self.base.scheme, headers=headers)
+            cloned = request.clone(rel_url=self.base.with_path(path).with_query([(k, v) for k, v in request.query.items() if k != '_ha_flow']), scheme=self.base.scheme, headers=headers)
             if request.method not in ('GET', 'HEAD'):
                 form = None
                 supplied = header_token
@@ -172,6 +181,7 @@ class Amazon:
         self.deadline = 0
         self.form_token = None
         self.owner_id = None
+        self.flow_id = None
 
     def persist_oauth(self):
         self.store.set('oauth', {k: getattr(self.login, k, None) for k in

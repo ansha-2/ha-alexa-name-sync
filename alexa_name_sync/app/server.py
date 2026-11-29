@@ -74,6 +74,17 @@ def referer_origin(value):
 
 def make_app(runtime, trusted=('172.30.32.2',)):
     @web.middleware
+    async def no_cache(request, handler):
+        try:
+            response = await handler(request)
+        except web.HTTPException as exc:
+            response = web.Response(status=exc.status, body=exc.body, headers=exc.headers)
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+        return response
+
+    @web.middleware
     async def guard(request, handler):
         peer = request.remote
         if request.path == '/health' and peer in ('127.0.0.1', '::1'):
@@ -123,13 +134,13 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
         return response
 
-    app = web.Application(middlewares=[guard], client_max_size=32768)
+    app = web.Application(middlewares=[no_cache, guard], client_max_size=32768)
     async def home(request):
         html = Path(__file__).with_name('index.html').read_text()
         return web.Response(text=html.replace('__CSRF__', runtime.csrf), content_type='text/html')
 
     async def status(request):
-        return web.json_response({'amazon': runtime.amazon.valid, 'authenticating': runtime.amazon.authenticating,
+        return web.json_response({'amazon': runtime.amazon.valid, 'authenticating': runtime.amazon.authenticating, 'auth_url': getattr(runtime.amazon, 'auth_url', None),
             'ha_connected': runtime.ha.connected, 'auto': runtime.store.get('auto', False),
             'recovery_required': runtime.store.get('recovery_required', False), 'error': runtime.error,
             'history': runtime.store.history()[:50]})
@@ -152,7 +163,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             runtime.store.set('auto', False)
             await runtime.amazon.begin(data['email'], data.get('market', 'amazon.it'), base)
             runtime.amazon.owner_id = request.headers.get('X-Remote-User-Id')
-            return web.json_response({'url': './amazon/'})
+            return web.json_response({'url': runtime.amazon.auth_url})
         if op == 'cancel':
             await runtime.amazon.cancel()
             runtime.csrf = secrets.token_urlsafe(32)

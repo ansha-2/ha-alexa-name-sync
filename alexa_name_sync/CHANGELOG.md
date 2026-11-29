@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- Use a fresh public cache key for each login URL to bypass previously cached 410s.
+- Strip that key before upstream requests; reject an older attempt entry link.
+- Apply no-store/no-cache headers to every response, including guard exceptions.
+- Read the live login URL from status rather than restoring a fixed cached URL.
+
 ## 0.1.4
 
 - Redirect completed/expired login tabs to the panel instead of a dead-end 410.
