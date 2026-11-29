@@ -1,0 +1,264 @@
+"""Synthetic integration and failure tests; no real account or device."""
+import asyncio
+from dataclasses import replace
+from pathlib import Path
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import AsyncMock, patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'alexa_name_sync/app'))
+from planner import Entity, Endpoint
+from store import Store
+from engine import Engine, group_signature
+from ha import HA
+from amazon import Amazon, transfer_cookies
+from server import Runtime, make_app
+import aiohttp
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
+from yarl import URL
+import httpx
+from types import SimpleNamespace
+RID='registry-example'; EID='amzn1.alexa.endpoint.example'
+class FakeHA:
+    def __init__(self):
+        self.entities=[Entity(RID,'light.example',('Example Light',))]
+        self.dirty=asyncio.Event();self.connected=True
+    async def snapshot(self): return self.entities[:]
+    async def is_admin(self,user_id): return user_id=="user-example"
+class FakeAmazon:
+    def __init__(self):
+        self.endpoints=[Endpoint(EID,'appliance-example','Technical Example')]
+        self.writes=[];self.valid=True;self.authenticating=False;self.proxy=None;self.base=None
+        self.group_rows=[{'groupId':'group-example','name':'Example room','applianceIds':['appliance-example']}]
+        self.fail=False;self.wrong_identity=False
+    async def inventory(self): return self.endpoints[:]
+    async def groups(self): return self.group_rows[:]
+    async def rename(self,eid,name):
+        self.writes.append((eid,name))
+        if self.fail: return False
+        self.endpoints=[replace(e,name=name,appliance_id='wrong' if self.wrong_identity else e.appliance_id) if e.endpoint_id==eid else e for e in self.endpoints]
+        return True
+    async def handler(self,request): return web.Response(text="synthetic")
+    async def cancel(self): self.authenticating=False
+    def persist_oauth(self): pass
+class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.store=Store(self.tmp.name)
+        self.ha=FakeHA();self.amazon=FakeAmazon();self.engine=Engine(self.store,self.ha,self.amazon,interval=0)
+        self.sleep=patch('engine.asyncio.sleep',new=AsyncMock());self.sleep.start()
+    async def asyncTearDown(self):
+        self.sleep.stop();self.store.close();self.tmp.cleanup()
+    async def enroll(self):
+        v=await self.engine.view();await self.engine.enroll(RID,EID,v['revision'])
+    async def test_enrollment_never_writes(self):
+        await self.enroll();self.assertEqual(self.amazon.writes,[])
+    async def test_stale_enrollment(self):
+        v=await self.engine.view();self.ha.entities=[replace(self.ha.entities[0],aliases=('Other',))]
+        with self.assertRaisesRegex(ValueError,'stale'): await self.engine.enroll(RID,EID,v['revision'])
+    async def test_write_and_idempotence(self):
+        await self.enroll();await self.engine.apply();await self.engine.apply()
+        self.assertEqual(len(self.amazon.writes),1);self.assertEqual(self.store.history()[0]['status'],'verified')
+    async def test_journal_before_network(self):
+        await self.enroll();original=self.amazon.rename
+        async def checked(eid,name):
+            self.assertEqual(self.store.history()[0]['status'],'pending');return await original(eid,name)
+        self.amazon.rename=checked;await self.engine.apply()
+    async def test_external_change_blocks(self):
+        await self.enroll();self.amazon.endpoints=[replace(self.amazon.endpoints[0],name='External')]
+        self.assertEqual((await self.engine.view())['plans'][0]['reason'],'external_change_or_paused')
+        await self.engine.apply();self.assertEqual(self.amazon.writes,[])
+    async def test_alias_edit_after_enrollment(self):
+        await self.enroll();await self.engine.apply();self.ha.entities=[replace(self.ha.entities[0],aliases=('New Alias',))]
+        await self.engine.apply();self.assertEqual(self.amazon.endpoints[0].name,'New Alias')
+    async def test_stale_apply(self):
+        await self.enroll();v=await self.engine.view();self.ha.entities=[replace(self.ha.entities[0],aliases=('Changed',))]
+        with self.assertRaisesRegex(ValueError,'stale'): await self.engine.apply(v['revision'])
+        self.assertFalse(self.amazon.writes)
+    async def test_alias_changed_during_rate_wait(self):
+        await self.enroll()
+        async def changed(delay): self.ha.entities=[replace(self.ha.entities[0],aliases=('Late Edit',))]
+        with patch('engine.asyncio.sleep',new=changed):
+            with self.assertRaisesRegex(ValueError,'concurrent_alias'):
+                await self.engine.apply()
+        self.assertFalse(self.amazon.writes)
+    async def test_failed_write_pauses(self):
+        await self.enroll();self.store.set('auto',True);self.amazon.fail=True
+        with self.assertRaises(ValueError): await self.engine.apply()
+        self.assertFalse(self.store.get('auto'));self.assertTrue(self.store.get('recovery_required'))
+        self.assertEqual(self.store.history()[0]['status'],'uncertain')
+    async def test_wrong_identity_readback(self):
+        await self.enroll();self.amazon.wrong_identity=True
+        with self.assertRaises(ValueError): await self.engine.apply()
+        self.assertTrue(self.store.get('recovery_required'))
+    async def test_rollback_pauses_binding(self):
+        await self.enroll();await self.engine.apply();await self.engine.rollback(self.store.history()[0]['id']);await self.engine.apply()
+        self.assertEqual(self.amazon.endpoints[0].name,'Technical Example');self.assertEqual(len(self.amazon.writes),2)
+        self.assertTrue(self.store.get('bindings')[0]['paused'])
+    async def test_rollback_external_change(self):
+        await self.enroll();await self.engine.apply();entry=self.store.history()[0]
+        self.amazon.endpoints=[replace(self.amazon.endpoints[0],name='External')]
+        with self.assertRaises(ValueError): await self.engine.rollback(entry['id'])
+        self.assertEqual(len(self.amazon.writes),1)
+    async def test_group_change_requires_recovery(self):
+        await self.enroll();original=self.amazon.rename
+        async def changed(eid,name):
+            result=await original(eid,name);self.amazon.group_rows=[];return result
+        self.amazon.rename=changed
+        with self.assertRaises(ValueError): await self.engine.apply()
+        self.assertTrue(self.store.get('recovery_required'))
+    async def test_pending_restart(self):
+        self.store.prepare({'example':True});self.store.set('auto',True);self.store.close();self.store=Store(self.tmp.name)
+        self.assertFalse(self.store.get('auto'));self.assertTrue(self.store.get('recovery_required'))
+        self.assertEqual(self.store.history()[0]['status'],'uncertain_restart')
+    async def test_cold_backup_restore(self):
+        import shutil
+        await self.enroll();await self.engine.apply();self.store.close()
+        with tempfile.TemporaryDirectory() as target:
+            shutil.copyfile(Path(self.tmp.name)/'state.sqlite3',Path(target)/'state.sqlite3')
+            restored=Store(target)
+            try:
+                self.assertEqual(restored.get('bindings')[0]['endpoint_id'],EID)
+                self.assertEqual(restored.history()[0]['status'],'verified')
+            finally: restored.close()
+        self.store=Store(self.tmp.name)
+    async def test_state_survives_clean_restart(self):
+        await self.enroll();await self.engine.apply();self.store.close();self.store=Store(self.tmp.name)
+        self.assertEqual(self.store.get('bindings')[0]['observed_name'],'Example Light')
+        self.assertEqual(self.store.history()[0]['status'],'verified')
+        self.assertFalse(self.store.get('recovery_required',False))
+    async def test_packaged_planner_matches(self):
+        root=Path(__file__).resolve().parents[1]
+        self.assertEqual((root/'src/ha_alexa_name_sync/planner.py').read_bytes(),(root/'alexa_name_sync/app/planner.py').read_bytes())
+    async def test_permissions(self):
+        self.assertEqual(os.stat(self.tmp.name).st_mode&0o777,0o700)
+        self.assertEqual(os.stat(Path(self.tmp.name)/'state.sqlite3').st_mode&0o777,0o600)
+    async def test_group_order(self):
+        self.assertEqual(group_signature([{'groupId':'x','applianceIds':['b','a']}]),group_signature([{'groupId':'x','applianceIds':['a','b']}]))
+    async def test_alias_removal(self):
+        await self.enroll();self.ha.entities=[replace(self.ha.entities[0],aliases=())];await self.engine.apply();self.assertFalse(self.amazon.writes)
+    async def test_serialized_apply(self):
+        await self.enroll();await asyncio.gather(self.engine.apply(),self.engine.apply());self.assertEqual(len(self.amazon.writes),1)
+class WebTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.store=Store(self.tmp.name);self.runtime=Runtime(self.store,FakeHA(),FakeAmazon())
+        self.client=TestClient(TestServer(make_app(self.runtime,trusted=('127.0.0.1',))),headers={'X-Remote-User-Id':'user-example'});await self.client.start_server()
+    async def asyncTearDown(self):
+        await self.client.close();self.store.close();self.tmp.cleanup()
+    def headers(self): return {'X-CSRF-Token':self.runtime.csrf,'Origin':'http://example.invalid','X-Browser-Origin':'http://example.invalid'}
+    async def test_non_admin_denied(self):
+        r=await self.client.get('/',headers={'X-Remote-User-Id':'non-admin'})
+        self.assertEqual(r.status,403)
+    async def test_missing_origin_with_csrf_and_browser_origin(self):
+        headers=self.headers();headers.pop('Origin')
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,200)
+    async def test_opaque_origin_with_csrf_and_browser_origin(self):
+        headers=dict(self.headers(),Origin='null')
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,200)
+    async def test_missing_origin_still_requires_csrf(self):
+        r=await self.client.post('/api/auto',json={'enabled':False},headers={'X-Browser-Origin':'http://example.invalid'})
+        self.assertEqual(r.status,403)
+    async def test_conflicting_origin_rejected(self):
+        headers=dict(self.headers(),Origin='https://foreign.invalid')
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,403)
+    async def test_cross_site_rejected(self):
+        headers=dict(self.headers(),**{'Sec-Fetch-Site':'cross-site'})
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+        self.assertEqual(r.status,403)
+    async def test_login_without_origin_uses_checked_browser_context(self):
+        self.runtime.amazon.begin=AsyncMock()
+        headers=self.headers();headers.pop('Origin');headers['X-Ingress-Path']='/api/hassio_ingress/synthetic'
+        r=await self.client.post('/api/login',json={'email':'example@example.invalid','market':'amazon.it'},headers=headers)
+        self.assertEqual(r.status,200)
+        self.runtime.amazon.begin.assert_awaited_once_with('example@example.invalid','amazon.it','http://example.invalid/api/hassio_ingress/synthetic/amazon/')
+    async def test_invalid_browser_origin_rejected(self):
+        for origin in ('null','file:///tmp/example','https://user:password@example.invalid','https://example.invalid/path','https://example.invalid?x=1'):
+            headers=self.headers();headers.pop('Origin');headers['X-Browser-Origin']=origin
+            r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
+            self.assertEqual(r.status,403,origin)
+    async def test_native_form_missing_origin_requires_same_origin_referer(self):
+        self.runtime.amazon.authenticating=True;self.runtime.amazon.base=URL('http://example.invalid/auth/')
+        r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'},headers={'Referer':'http://example.invalid/auth/'})
+        self.assertEqual(r.status,200)
+        r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'})
+        self.assertEqual(r.status,403)
+    async def test_no_csrf(self):
+        r=await self.client.post('/api/auto',json={'enabled':True});self.assertEqual(r.status,403)
+    async def test_get_cannot_write(self):
+        self.assertEqual((await self.client.get('/api/apply')).status,405)
+    async def test_pause_offline(self):
+        self.store.set('auto',True);self.runtime.amazon.inventory=AsyncMock(side_effect=ValueError('offline'))
+        r=await self.client.post('/api/auto',json={'enabled':False},headers=self.headers());self.assertEqual(r.status,200);self.assertFalse(self.store.get('auto'))
+    async def test_status_hides_secrets(self):
+        self.store.set('account',{'email':'private@example.invalid'});self.store.set('oauth',{'access_token':'synthetic-secret'})
+        body=await (await self.client.get('/api/status')).text();self.assertNotIn('private@',body);self.assertNotIn('synthetic-secret',body)
+    async def test_ui_escaping(self):
+        r=await self.client.get('/');self.assertNotIn('innerHTML',await r.text());self.assertEqual(r.headers['Cache-Control'],'no-store')
+    async def test_auth_blocks_writer(self):
+        self.runtime.amazon.authenticating=True;self.runtime.amazon.base=URL('http://example.invalid/auth/')
+        r=await self.client.post('/api/apply',json={},headers=self.headers());self.assertEqual(r.status,409)
+    async def test_peer_cannot_spoof(self):
+        client=TestClient(TestServer(make_app(self.runtime)));await client.start_server()
+        try: self.assertEqual((await client.get('/',headers={'X-Forwarded-For':'172.30.32.2'})).status,403)
+        finally: await client.close()
+    async def test_sanitized_exception(self):
+        self.runtime.engine.view=AsyncMock(side_effect=RuntimeError('SECRET-AUTH-URL'))
+        r=await self.client.get('/api/preview');self.assertEqual(r.status,409);self.assertNotIn('SECRET',await r.text())
+    async def test_enrollment_http(self):
+        v=await (await self.client.get('/api/preview')).json()
+        r=await self.client.post('/api/enroll',json={'registry_id':RID,'endpoint_id':EID,'revision':v['revision']},headers=self.headers());self.assertEqual(r.status,200)
+class HATests(unittest.IsolatedAsyncioTestCase):
+    async def test_extended_registry(self):
+        commands=[]
+        async def handler(request):
+            ws=web.WebSocketResponse();await ws.prepare(request);await ws.send_json({'type':'auth_required'})
+            auth=await ws.receive_json();self.assertEqual(auth['access_token'],'synthetic-token');await ws.send_json({'type':'auth_ok'})
+            async for message in ws:
+                row=message.json();commands.append(row['type'])
+                result=[{'entity_id':'light.example'}] if row['type'].endswith('/list') else {'light.example':{'id':RID,'entity_id':'light.example','aliases':[None,'Example'],'disabled_by':None}}
+                await ws.send_json({'id':row['id'],'type':'result','success':True,'result':result})
+            return ws
+        app=web.Application();app.router.add_get('/ws',handler);server=TestServer(app);await server.start_server()
+        try:
+            async with aiohttp.ClientSession() as session:
+                ha=HA(session,'synthetic-token',str(server.make_url('/ws')));entities=await ha.snapshot()
+                self.assertEqual(entities[0].aliases,(None,'Example'));self.assertEqual(commands,['config/entity_registry/list','config/entity_registry/get_entries'])
+        finally: await server.close()
+class AuthTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pinned_alexapy_contract(self):
+        from alexapy import AlexaAPI,AlexaLogin,AlexaProxy
+        for method in ('get_devices_gql','get_appliance_groups','set_endpoint_friendly_name'):
+            self.assertTrue(callable(getattr(AlexaAPI,method,None)),method)
+        self.assertTrue(callable(getattr(AlexaProxy,'all_handler',None)))
+        self.assertTrue(callable(getattr(AlexaLogin,'test_loggedin',None)))
+    async def test_scoped_cookies(self):
+        async with aiohttp.ClientSession() as session:
+            proxy=SimpleNamespace(session=SimpleNamespace(cookies=httpx.Cookies()))
+            for domain,value in [('.amazon.it','regional'),('.amazon.com','global'),('.example.invalid','foreign')]: proxy.session.cookies.set('session-id',value,domain=domain,path='/')
+            transfer_cookies(SimpleNamespace(session=session),proxy,'amazon.it')
+            self.assertEqual(session.cookie_jar.filter_cookies(URL('https://www.amazon.it'))['session-id'].value,'regional')
+            self.assertEqual(session.cookie_jar.filter_cookies(URL('https://www.amazon.com'))['session-id'].value,'global')
+            self.assertFalse(session.cookie_jar.filter_cookies(URL('https://example.invalid')))
+    async def test_cvf_not_success(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=Store(d);a=Amazon(s);self.assertIsNone(await a.completed(SimpleNamespace(url='https://www.amazon.it/ap/cvf/verify'),{},{}));self.assertFalse(a.valid);s.close()
+    async def test_validation_required(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=Store(d);s.set('account',{'market':'amazon.it'});a=Amazon(s)
+            a.login=SimpleNamespace(session=SimpleNamespace(cookie_jar=None),test_loggedin=AsyncMock(return_value=False),finalize_login=AsyncMock())
+            a.proxy=SimpleNamespace(session=SimpleNamespace(cookies=httpx.Cookies()))
+            text=await a.completed(SimpleNamespace(url='https://www.amazon.it/ap/maplanding?openid.oa2.authorization_code=synthetic'),{}, {})
+            self.assertIn('non convalidato',text);self.assertFalse(a.valid);a.login.finalize_login.assert_not_awaited();s.close()
+    async def test_proxy_ingress_path(self):
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            s=Store(d);a=Amazon(s);a.base=URL('https://example.invalid/api/hassio_ingress/synthetic/amazon/');a.deadline=time.monotonic()+60
+            async def handler(request):
+                self.assertEqual(str(request.url),'https://example.invalid/api/hassio_ingress/synthetic/amazon/ap/signin?q=1');return web.Response(text='synthetic')
+            a.proxy=SimpleNamespace(all_handler=handler,data={'password':'synthetic'},query={},last_resp=None)
+            await a.handler(make_mocked_request('GET','/amazon/ap/signin?q=1',match_info={'tail':'ap/signin'}));self.assertFalse(a.proxy.data);s.close()
+if __name__=='__main__': unittest.main()
