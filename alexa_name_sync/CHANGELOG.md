@@ -1,3 +1,9 @@
+# 0.1.10
+
+- Always-visible IT/EN Amazon session, HA connection and automatic mode cards.
+- Status read time, visible refresh failure and 30-second foreground status refresh.
+- A failed status read blocks actions and does not present stale state as current.
+
 # 0.1.9
 
 - IT/EN responsive device cards, summary counts, search and display filters.
