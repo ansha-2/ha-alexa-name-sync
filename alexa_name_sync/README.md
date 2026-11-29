@@ -2,7 +2,7 @@
 
 ## Italiano
 
-Sincronizza il **primo elemento della lista Alias** di un’entità HA supportata HA con il nome del
+Sincronizza il **primo elemento della lista Alias** di un’entità HA supportata con il nome del
 suo dispositivo Alexa, dopo associazione esplicita. Nome tecnico ed entity_id HA
 restano invariati. Pannello **Italiano / English**, filtro per etichetta e conferme
 interne alla pagina. Aggiorna e verifica l'anteprima prima di applicare.
