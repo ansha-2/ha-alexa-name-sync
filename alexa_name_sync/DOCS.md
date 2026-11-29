@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.9
+# Alexa Name Sync 0.1.10
 
 [Italiano](#italiano) · [English](#english)
 
@@ -209,3 +209,17 @@ separately. Search and “Show” only filter the display: Apply includes all pr
 renames, listed in confirmation. “Already aligned” describes the current name,
 not a write performed by the add-on; verified operations appear in history.
 Excluded devices never enter the plan. Connection and binding settings expand.
+
+## 0.1.10 connection status / Stato connessioni
+
+IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
+necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima
+lettura del pannello, non una nuova autenticazione Amazon. Aggiornamento ogni
+30 secondi a pannello visibile e al ritorno sulla pagina. In caso di errore lo
+stato diventa non disponibile e le operazioni sono disabilitate fino al recupero.
+
+EN: Always-visible cards show Amazon session, HA connection and automatic mode.
+The timestamp is the panel’s last status read, not a new Amazon authentication.
+Status refreshes every 30 seconds while visible and on return. Failed reads show
+unavailable status and disable operations until connectivity recovers. Synthetic
+UI checks cover available, pending, missing and failed states in IT/EN.

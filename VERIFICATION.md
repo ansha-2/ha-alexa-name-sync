@@ -202,3 +202,17 @@ This is not acceptance on a physical Companion App device.
 
 IT: schede e filtri verificati anche in Chromium locale con inventario sintetico;
 nessun accesso o modifica a dispositivi reali durante i test.
+
+## 0.1.10 connection status / Stato connessioni
+
+IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
+necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima
+lettura del pannello, non una nuova autenticazione Amazon. Aggiornamento ogni
+30 secondi a pannello visibile e al ritorno sulla pagina. In caso di errore lo
+stato diventa non disponibile e le operazioni sono disabilitate fino al recupero.
+
+EN: Always-visible cards show Amazon session, HA connection and automatic mode.
+The timestamp is the panel’s last status read, not a new Amazon authentication.
+Status refreshes every 30 seconds while visible and on return. Failed reads show
+unavailable status and disable operations until connectivity recovers. Synthetic
+UI checks cover available, pending, missing and failed states in IT/EN.
