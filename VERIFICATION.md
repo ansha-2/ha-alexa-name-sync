@@ -116,3 +116,17 @@ they did not fail the requests. No production service restart occurred.
 The earlier separate prototype's reported success is not evidence that these
 add-on-specific live checks have passed. The source package is prepared for local
 pilot installation; it is not installed on the user's HA by this delivery.
+
+## 0.1.2 form correction — 2026-11-29
+
+78 synthetic tests pass locally, including the real AlexaProxy through the real
+Ingress middleware with a mock Amazon transport. Native POST without Origin or
+Referer succeeds only with the per-session nonce. Missing/wrong/rotated nonces,
+foreign origins, cross-site fetch metadata and another administrator are rejected
+before upstream traffic. The nonce is absent from forwarded form bodies and
+headers. Foreign/GET forms receive no hidden nonce; multipart fails closed.
+
+Panel reload restores an in-progress login link. Conflicting operations remain
+disabled until authentication is closed; restarting requires a valid email and
+explicit confirmation. No real Amazon credentials or device renames were used
+in these tests. Real credential/MFA completion requires user acceptance.

@@ -98,15 +98,17 @@ def make_app(runtime, trusted=('172.30.32.2',)):
                 if raw_origin and raw_origin != 'null' and checked_origin(raw_origin) != browser_origin:
                     raise web.HTTPForbidden(text='Origin mismatch')
             else:
-                # Native Amazon form posts cannot add our custom headers. An
-                # absent/opaque Origin must have a same-origin Referer instead.
-                browser_origin = checked_origin(raw_origin) if raw_origin and raw_origin != 'null' else referer_origin(request.headers.get('Referer', ''))
+                # Native forms carry a session synchronizer token. Origin and
+                # Referer, when present, are additional consistency checks.
+                # Missing headers are supported only through the synchronizer
+                # token verified by Amazon.handler before any upstream request.
+                browser_origin = checked_origin(raw_origin) if raw_origin and raw_origin != 'null' else (referer_origin(request.headers['Referer']) if request.headers.get('Referer') else None)
             expected = runtime.amazon.base.origin() if runtime.amazon.authenticating else None
-            if expected and browser_origin != expected:
+            if expected and browser_origin is not None and browser_origin != expected:
                 raise web.HTTPForbidden(text='Origin mismatch')
             request['browser_origin'] = browser_origin
         try:
-            if request.path.startswith('/api/') and runtime.amazon.authenticating and request.path not in ('/api/status', '/api/cancel'):
+            if request.path.startswith('/api/') and runtime.amazon.authenticating and request.path not in ('/api/status', '/api/cancel', '/api/login'):
                 raise web.HTTPConflict(text='Complete or cancel authentication first')
             response = await handler(request)
         except web.HTTPException:
@@ -149,6 +151,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             base = str(origin.origin()) + prefix.rstrip('/') + '/amazon/'
             runtime.store.set('auto', False)
             await runtime.amazon.begin(data['email'], data.get('market', 'amazon.it'), base)
+            runtime.amazon.owner_id = request.headers.get('X-Remote-User-Id')
             return web.json_response({'url': './amazon/'})
         if op == 'cancel':
             await runtime.amazon.cancel()

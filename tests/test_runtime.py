@@ -180,11 +180,11 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
             headers=self.headers();headers.pop('Origin');headers['X-Browser-Origin']=origin
             r=await self.client.post('/api/auto',json={'enabled':False},headers=headers)
             self.assertEqual(r.status,403,origin)
-    async def test_native_form_missing_origin_requires_same_origin_referer(self):
+    async def test_native_form_rejects_foreign_referer(self):
         self.runtime.amazon.authenticating=True;self.runtime.amazon.base=URL('http://example.invalid/auth/')
         r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'},headers={'Referer':'http://example.invalid/auth/'})
         self.assertEqual(r.status,200)
-        r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'})
+        r=await self.client.post('/amazon/ap/signin',data={'synthetic':'only'},headers={'Referer':'http://foreign.invalid/auth/'})
         self.assertEqual(r.status,403)
     async def test_no_csrf(self):
         r=await self.client.post('/api/auto',json={'enabled':True});self.assertEqual(r.status,403)

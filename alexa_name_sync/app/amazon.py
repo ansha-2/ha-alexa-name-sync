@@ -1,5 +1,6 @@
 """Dedicated AlexaPy session. Browser passwords exist only in proxy memory."""
 import asyncio
+import secrets
 from http.cookies import SimpleCookie
 import time
 import uuid
@@ -8,6 +9,7 @@ from aiohttp import web
 from yarl import URL
 from alexapy import AlexaAPI, AlexaLogin, AlexaProxy
 from planner import Endpoint
+from auth_forms import FIELD, HEADER, protect_html, StripFormToken
 
 MARKETS = ('amazon.it', 'amazon.de', 'amazon.fr', 'amazon.es', 'amazon.co.uk', 'amazon.com')
 
@@ -35,6 +37,8 @@ class Amazon:
         self.auth_lock = asyncio.Lock()
         self.base = None
         self.expiry_task = None
+        self.form_token = None
+        self.owner_id = None
 
     @property
     def authenticating(self):
@@ -82,6 +86,8 @@ class Amazon:
             await self.configure(email.strip(), market)
             self.base = URL(base)
             self.proxy = AlexaProxy(self.login, base)
+            self.form_token = secrets.token_urlsafe(32)
+            self.proxy.interceptors = [*self.proxy.interceptors, StripFormToken()]
             # No start_proxy: embed its supported aiohttp handler behind Ingress.
             self.login.proxy_url = str(self.proxy.access_url())
             self.proxy.tests = {'test_amazon_url': self.completed}
@@ -114,13 +120,29 @@ class Amazon:
         async with self.auth_lock:
             if not self.authenticating:
                 raise web.HTTPGone(text='Sessione di accesso terminata.')
-            # Ingress strips its prefix; reconstruct the URL expected by the proxy.
+            if self.owner_id and request.headers.get('X-Remote-User-Id') != self.owner_id:
+                raise web.HTTPForbidden(text='Authentication belongs to another administrator')
+            # Clone before reading a form: aiohttp cannot clone a consumed body.
             path = self.base.path.rstrip('/') + '/' + request.match_info.get('tail', '')
-            cloned = request.clone(rel_url=self.base.with_path(path).with_query(request.query), scheme=self.base.scheme)
+            headers = request.headers.copy()
+            header_token = headers.pop(HEADER, '')
+            cloned = request.clone(rel_url=self.base.with_path(path).with_query(request.query), scheme=self.base.scheme, headers=headers)
+            if request.method not in ('GET', 'HEAD'):
+                form = None
+                supplied = header_token
+                if request.content_type == 'multipart/form-data':
+                    raise web.HTTPUnsupportedMediaType(text='Questo modulo richiede un formato non supportato; torna al pannello')
+                if request.content_type == 'application/x-www-form-urlencoded':
+                    form = await cloned.post()
+                    supplied = supplied or form.get(FIELD, '')
+                if not isinstance(supplied, str) or not self.form_token or not secrets.compare_digest(supplied, self.form_token):
+                    raise web.HTTPForbidden(text='Modulo di accesso scaduto: riapri la scheda Amazon dal pannello')
             try:
                 result = await self.proxy.all_handler(cloned)
                 if result.status >= 400:
                     return web.Response(status=502, text='Accesso Amazon non disponibile; riprova.')
+                if result.content_type == 'text/html' and result.text:
+                    result.text = protect_html(result.text, self.form_token, self.base)
                 return result
             finally:
                 # AuthCaptureProxy normally retains submitted forms: never retain passwords/OTP.
@@ -139,6 +161,8 @@ class Amazon:
             self.proxy.last_resp = None
             self.proxy = None
         self.deadline = 0
+        self.form_token = None
+        self.owner_id = None
 
     def persist_oauth(self):
         self.store.set('oauth', {k: getattr(self.login, k, None) for k in
