@@ -1,3 +1,7 @@
+# 0.1.11
+
+- Clear the compact connection status as well as the cards after a failed read.
+
 # 0.1.10
 
 - Always-visible IT/EN Amazon session, HA connection and automatic mode cards.

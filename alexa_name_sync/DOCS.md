@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.10
+# Alexa Name Sync 0.1.11
 
 [Italiano](#italiano) · [English](#english)
 
@@ -210,7 +210,7 @@ renames, listed in confirmation. “Already aligned” describes the current nam
 not a write performed by the add-on; verified operations appear in history.
 Excluded devices never enter the plan. Connection and binding settings expand.
 
-## 0.1.10 connection status / Stato connessioni
+## 0.1.11 connection status / Stato connessioni
 
 IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
 necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima
