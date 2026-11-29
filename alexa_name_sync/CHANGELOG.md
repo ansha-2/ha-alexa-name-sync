@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4
+
+- Redirect completed/expired login tabs to the panel instead of a dead-end 410.
+- Recover after add-on restart without depending on in-memory login state.
+- Never replay expired POST credentials; use a local Ingress-only 303 target.
+- Refresh local connection status while login is active and on returning to panel.
+
 ## 0.1.3
 
 - Provide a mobile-friendly login completion page with a direct return to the panel.

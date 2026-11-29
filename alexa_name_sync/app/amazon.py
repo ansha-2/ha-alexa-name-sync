@@ -1,6 +1,7 @@
 """Dedicated AlexaPy session. Browser passwords exist only in proxy memory."""
 import asyncio
 import secrets
+import re
 from http.cookies import SimpleCookie
 import time
 import uuid
@@ -119,7 +120,11 @@ class Amazon:
     async def handler(self, request):
         async with self.auth_lock:
             if not self.authenticating:
-                raise web.HTTPGone(text='Sessione di accesso terminata.')
+                # Completed, expired or restarted tabs return to the local panel.
+                # Derive the path from trusted Ingress, not volatile login state.
+                prefix = request.headers.get('X-Ingress-Path', '').rstrip('/')
+                panel = prefix + '/' if re.fullmatch(r'/api/hassio_ingress/[A-Za-z0-9_-]+', prefix) else '/'
+                return web.Response(status=303, headers={'Location': panel, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
             if self.owner_id and request.headers.get('X-Remote-User-Id') != self.owner_id:
                 raise web.HTTPForbidden(text='Authentication belongs to another administrator')
             # Clone before reading a form: aiohttp cannot clone a consumed body.

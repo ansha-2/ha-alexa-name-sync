@@ -24,7 +24,7 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
         self.directory=tempfile.TemporaryDirectory()
         self.store=Store(self.directory.name);self.amazon=Amazon(self.store)
         self.runtime=Runtime(self.store,FakeHA(),self.amazon)
-        self.client=TestClient(TestServer(make_app(self.runtime,trusted=('127.0.0.1',))),headers={'X-Remote-User-Id':'owner'})
+        self.client=TestClient(TestServer(make_app(self.runtime,trusted=('127.0.0.1',))),headers={'X-Remote-User-Id':'owner','X-Ingress-Path':'/api/hassio_ingress/synthetic'})
         await self.client.start_server()
         self.base=str(self.client.make_url('/api/hassio_ingress/synthetic/amazon/'))
         await self.amazon.begin('example@example.invalid','amazon.it',self.base)
@@ -106,6 +106,31 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Accesso non convalidato',html)
         self.assertNotIn('synthetic-failed-code',html)
         self.assertFalse(self.amazon.valid)
+    async def test_finished_page_reload_returns_panel(self):
+        self.amazon.valid=True;self.amazon.deadline=0
+        count=len(self.requests)
+        for path in ('/amazon/','/amazon/done','/amazon/ap/maplanding?code=synthetic-old'):
+            r=await self.client.get(path,allow_redirects=False)
+            self.assertEqual(r.status,303)
+            self.assertEqual(r.headers['Location'],'/api/hassio_ingress/synthetic/')
+            self.assertEqual(r.headers['Referrer-Policy'],'no-referrer')
+        self.assertEqual(len(self.requests),count);self.assertTrue(self.amazon.valid)
+    async def test_expired_post_returns_panel_without_replaying_credentials(self):
+        await self.amazon.cancel();count=len(self.requests)
+        r=await self.client.post('/amazon/ap/signin',data={'password':'synthetic-expired'},allow_redirects=False)
+        self.assertEqual(r.status,303)
+        self.assertEqual(r.headers['Location'],'/api/hassio_ingress/synthetic/')
+        self.assertEqual(len(self.requests),count);self.assertFalse(self.amazon.authenticating)
+    async def test_return_after_restart_without_in_memory_base(self):
+        await self.amazon.cancel();self.amazon.base=None
+        r=await self.client.get('/amazon/done',allow_redirects=False)
+        self.assertEqual(r.status,303)
+        self.assertEqual(r.headers['Location'],'/api/hassio_ingress/synthetic/')
+    async def test_invalid_ingress_path_cannot_redirect_offsite(self):
+        await self.amazon.cancel()
+        for value in ('https://foreign.invalid','//foreign.invalid','/api/hassio_ingress/../foreign','/api/hassio_ingress/a?secret=synthetic'):
+            r=await self.client.get('/amazon/done',headers={'X-Ingress-Path':value},allow_redirects=False)
+            self.assertEqual(r.status,303);self.assertEqual(r.headers['Location'],'/')
     async def test_multipart_fails_closed(self):
         from aiohttp import FormData
         token=await self.form();count=len(self.requests)

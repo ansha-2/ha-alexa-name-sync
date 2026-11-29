@@ -1,5 +1,5 @@
 name: Alexa Name Sync
-version: "0.1.3"
+version: "0.1.4"
 slug: alexa_name_sync
 description: Sync the first Home Assistant light alias to a confirmed Alexa endpoint
 url: https://github.com/ansha-2/ha-alexa-name-sync
