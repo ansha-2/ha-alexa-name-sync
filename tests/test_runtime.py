@@ -13,6 +13,7 @@ from store import Store
 from engine import Engine, group_signature
 from ha import HA
 from amazon import Amazon, transfer_cookies
+from alexapy import AlexaAPI
 from server import Runtime, make_app
 import aiohttp
 from aiohttp import web
@@ -95,6 +96,38 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.set_scope('')
         view=await self.engine.view()
         self.assertEqual(len(view['entities']),1);self.assertTrue(view['entities'][0]['in_scope'])
+    async def test_apply_reports_verified_count_and_noop(self):
+        await self.enroll();self.assertEqual(await self.engine.apply(),1)
+        self.assertEqual(await self.engine.apply(),0)
+    async def test_recovery_old_name_is_verified_not_applied(self):
+        await self.enroll();self.amazon.fail=True
+        with self.assertRaises(ValueError):await self.engine.apply()
+        self.assertEqual(self.store.history()[0]['error'],'write_not_confirmed')
+        await self.engine.review_recovery(await self.engine.view())
+        self.assertEqual(self.store.history()[0]['status'],'verified_not_applied')
+        self.assertFalse(self.store.get('recovery_required'))
+    async def test_recovery_changed_groups_cannot_be_cleared(self):
+        await self.enroll();self.amazon.fail=True
+        with self.assertRaises(ValueError):await self.engine.apply()
+        self.amazon.group_rows=[]
+        with self.assertRaisesRegex(ValueError,'recovery_unresolved'):
+            await self.engine.review_recovery(await self.engine.view())
+        self.assertTrue(self.store.get('recovery_required'))
+    async def test_recovery_external_name_cannot_be_cleared(self):
+        await self.enroll();self.amazon.fail=True
+        with self.assertRaises(ValueError):await self.engine.apply()
+        self.amazon.endpoints=[replace(self.amazon.endpoints[0],name='External')]
+        with self.assertRaisesRegex(ValueError,'recovery_unresolved'):
+            await self.engine.review_recovery(await self.engine.view())
+        self.assertTrue(self.store.get('recovery_required'))
+    async def test_recovery_applied_name_pauses_binding(self):
+        await self.enroll();self.amazon.fail=True
+        with self.assertRaises(ValueError):await self.engine.apply()
+        self.amazon.endpoints=[replace(self.amazon.endpoints[0],name='Example Light')]
+        await self.engine.review_recovery(await self.engine.view())
+        self.assertEqual(self.store.history()[0]['status'],'verified_after_review')
+        self.assertTrue(self.store.get('bindings')[0]['paused'])
+        self.assertEqual(self.store.get('bindings')[0]['observed_name'],'Example Light')
     async def test_enrollment_never_writes(self):
         await self.enroll();self.assertEqual(self.amazon.writes,[])
     async def test_stale_enrollment(self):
@@ -241,6 +274,20 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.store.set('scope_label','voice_bridge')
         r=await self.client.post('/api/scope',json={'label':'nonexistent'},headers=self.headers())
         self.assertEqual(r.status,409);self.assertEqual(self.store.get('scope_label'),'voice_bridge')
+    async def test_ui_modules_require_ingress_and_have_javascript_mime(self):
+        for name in ('ui.mjs','i18n.mjs','confirmation.mjs'):
+            r=await self.client.get('/'+name);self.assertEqual(r.status,200)
+            self.assertIn('text/javascript',r.headers['Content-Type'])
+            self.assertEqual(r.headers['Cache-Control'],'no-store')
+        r=await self.client.get('/server.py');self.assertEqual(r.status,404)
+    async def test_apply_json_has_verified_count(self):
+        view=await self.runtime.engine.view()
+        await self.runtime.engine.enroll(RID,EID,view['revision']);view=await self.runtime.engine.view()
+        r=await self.client.post('/api/apply',json={'revision':view['revision']},headers=self.headers())
+        self.assertEqual(r.status,200);self.assertEqual((await r.json())['verified'],1)
+    async def test_safe_error_code_visible_without_exception_details(self):
+        self.runtime.engine.view=AsyncMock(side_effect=ValueError('groups_unavailable'))
+        r=await self.client.get('/api/preview');self.assertEqual((await r.json())['error'],'groups_unavailable')
     async def test_no_csrf(self):
         r=await self.client.post('/api/auto',json={'enabled':True});self.assertEqual(r.status,403)
     async def test_get_cannot_write(self):
@@ -290,6 +337,21 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(callable(getattr(AlexaAPI,method,None)),method)
         self.assertTrue(callable(getattr(AlexaProxy,'all_handler',None)))
         self.assertTrue(callable(getattr(AlexaLogin,'test_loggedin',None)))
+    async def test_rename_preserves_safe_rejection_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d);amazon=Amazon(store);amazon.valid=True;amazon.login=SimpleNamespace()
+            response=SimpleNamespace(status=200,json=AsyncMock(return_value={'errors':[{'message':'private synthetic text'}]}))
+            with patch.object(AlexaAPI,'_static_request',AsyncMock(return_value=response)):
+                with self.assertRaisesRegex(ValueError,'amazon_write_rejected'):
+                    await amazon.rename('amzn1.alexa.endpoint.synthetic','Human Light')
+            store.close()
+    async def test_rename_requires_mutation_result(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d);amazon=Amazon(store);amazon.valid=True;amazon.login=SimpleNamespace()
+            response=SimpleNamespace(status=200,json=AsyncMock(return_value={'data':{'setEndpointFriendlyName':{'endpoint':{'id':'synthetic'}}}}))
+            with patch.object(AlexaAPI,'_static_request',AsyncMock(return_value=response)):
+                self.assertTrue(await amazon.rename('amzn1.alexa.endpoint.synthetic','Human Light'))
+            store.close()
     async def test_scoped_cookies(self):
         async with aiohttp.ClientSession() as session:
             proxy=SimpleNamespace(session=SimpleNamespace(cookies=httpx.Cookies()))

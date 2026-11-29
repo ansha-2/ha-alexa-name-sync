@@ -1,179 +1,190 @@
-# Installation and operation — 0.1.6 pilot
+# Alexa Name Sync 0.1.7
 
-## Repository installation and updates
+[Italiano](#italiano) · [English](#english)
 
-Once the repository is public and the reviewed release is on main, add
-`https://github.com/ansha-2/ha-alexa-name-sync` in the HA Store repository dialog,
-then install this app from that section. Source builds locally; future version
-changes appear as standard HA updates. Check the version in the panel before
-retrying login; the missing-Origin correction is in **0.1.6**.
+## Italiano
 
-If switching from the local app, stop `local_alexa_name_sync` first. Repository
-apps use a different slug/data directory. Sign in again in the new app rather than
-copying credentials into source files. Do not enable both writers simultaneously.
-Keep the old app available for rollback until the new one has been verified.
+### Installazione e aggiornamenti
 
-## Local installation while repository access is private
+Aggiungi `https://github.com/ansha-2/ha-alexa-name-sync` ai repository dello Store
+Home Assistant e installa **Alexa Name Sync**. Gli aggiornamenti successivi sono
+proposti nello Store; l'immagine viene compilata localmente da sorgenti e dipendenze
+congelate. Non servono credenziali GitHub, CI o un registro immagini pubblico.
+Versione sperimentale, Linux amd64; le API Amazon non sono ufficiali.
 
-1. Download the reviewed `feature/bootstrap` source from GitHub while signed in.
-   Check the commit against the accompanying verification report. Do not use a
-   URL containing a GitHub token. Extract the archive on your own computer.
-2. Copy the **whole `alexa_name_sync` folder** to `/addons/alexa_name_sync` on
-   Home Assistant OS, using your existing authorized file access. This is the
-   local add-on directory, not `/config` and not the Zigbee2MQTT folder.
-   Alternatively build `dist/alexa-name-sync-0.1.0.tar` with `tools/package.py`,
-   compare its SHA-256 to the report, then extract it under `/addons`.
-3. In Settings → Apps/Add-on Store, use “Check for updates” or reload the store.
-   Find **Alexa Name Sync** in Local apps, open it and choose Install. The first
-   build needs internet access to Docker Hub and PyPI. amd64 only in this release.
-4. Start it manually. Keep “Start on boot” off until the pilot passes. Open Web UI.
-   No HA Core, bridge, VM or host restart is needed.
+Apri il pannello come amministratore HA. Usa HTTPS da remoto. Non esporre la porta
+interna, non disabilitare i controlli Ingress/CSRF. Le opzioni dell'add-on non devono
+contenere password. Scegli **Italiano / English** nel pannello: la preferenza resta
+nel browser, non modifica il marketplace né l'account Amazon.
 
-While the repository is private, its URL alone does not grant Supervisor access.
-Local copying avoids storing GitHub credentials on HA. No container image is
-published; repository installs are also built locally.
+Una precedente installazione locale è una app separata, con dati privati separati.
+Fermala prima di usare quella repository; non avviare due scrittori automatici.
+Non spostare cookie tramite Git o archivi sorgenti. Per installazione locale
+alternativa copia l'intera cartella `alexa_name_sync` in `/addons/alexa_name_sync`,
+ricarica lo Store e installa dalle app locali. `tools/package.py` genera il pacchetto
+sorgenti consentiti; verifica commit e SHA-256. Nessun riavvio Core o bridge richiesto.
 
-## Login browser compatibility
+### Accesso
 
-Protected API calls carry a CSRF token and a validated `X-Browser-Origin` from the
-panel. An absent/opaque native Origin does not block those calls. A conflicting
-explicit Origin or cross-site Fetch Metadata is rejected. Native Amazon form POSTs
-still need same-origin Origin or Referer. Do not disable these checks or add tokens
-to URLs to bypass a failed login.
+1. Inserisci email e marketplace. Apri il link corrente in una nuova scheda.
+2. Password e MFA si inseriscono solo nella scheda di accesso sotto il tuo URL
+   Ingress HA. Non inserirli in chat, opzioni, issue o documenti. Le pagine Amazon
+   eseguono codice Amazon nel proxy locale: usa solo utenti HA fidati.
+3. Il passaggio `/ap/cvf/verify` non prova il successo. Attendi la conferma di
+   account verificato; poi premi **Torna ad Alexa Names**. Il pulsante di chiusura
+   ha un ritorno al pannello se il browser impedisce di chiudere la finestra.
+4. Il tentativo scade dopo 10 minuti. Vecchie schede tornano al pannello; il link
+   cambia per ogni tentativo per evitare vecchie risposte in cache. Nessun nonce
+   CSRF è inserito nell'URL. I moduli usano un nonce di sessione rimosso prima
+   dell'inoltro; Origin/Referer sono controlli aggiuntivi quando presenti.
+5. Un accesso già verificato non va ricominciato. Operazioni sulle luci bloccate
+   durante un tentativo aperto; annulla o completa l'accesso per continuare.
 
-## Connect and enroll
+### Filtro, alias e associazione
 
-- Use HTTPS for remote HA access. Access the panel as a trusted HA administrator.
-- Enter the Amazon account email and marketplace in the panel. Click sign in, then
-  open the displayed authentication link in a **new tab**, not an embedded frame.
-- Enter password/MFA only on that local authentication page. Check the address:
-  it must remain under your own HA Ingress URL. A `/ap/cvf/verify` step is not yet
-  proof of success. Wait for “Accesso Amazon verificato”.
-- Close the tab and click “Chiudi accesso e ricarica”. This destroys transient form
-  memory and rotates the panel CSRF token. The session remains saved privately.
-  Login expires after ten minutes; failed validation does not permit writes.
-- Refresh preview. HA connection and ordered aliases must be available. The app
-  uses the Supervisor-provided Core token; it never asks you to paste a HA token.
-- Select exactly one HA entity and one Alexa light endpoint. Verify the physical
-  device yourself before confirming the stable binding. Similar names are not
-  evidence that they are the same device.
-- HA entity → voice aliases: put the desired human name in position one; disable
-  or move the default technical name if it occupies the first position. A default
-  or empty first entry causes no rename, even if another alias follows it.
-- Refresh and inspect the preview, then apply. Verify Alexa and voice control.
-  Enable automatic synchronization only after the first device passes.
+Scegli l'etichetta applicata alle **entità luci** nel Matter Hub e premi **Salva
+filtro**. Le etichette vengono lette da HA, senza un nome personale preimpostato.
+Il salvataggio mette l'automatico in pausa. Le associazioni fuori filtro restano
+visibili ma bloccate; la rimozione dell'etichetta è controllata anche prima della
+scrittura. **Tutte le luci** toglie il filtro senza cancellare dati. Il filtro non
+modifica il Matter Hub e non garantisce che Alexa abbia già scoperto ogni luce.
 
-## Automatic behavior and conflicts
+Il **primo elemento** della lista Alias determina il nome. Se prima è abilitato
+“nome predefinito”, un alias aggiunto dopo non viene usato. Apri l'entità HA →
+Impostazioni → Assistenti vocali → Alias: **disattiva il nome predefinito e porta
+l'alias desiderato al primo posto**. Il nome tecnico e l'entity_id HA restano uguali.
+Gli altri alias restano utilizzabili da Assist. Nessun prefisso o suffisso richiesto.
 
-Only confirmed bindings participate. Registry changes are debounced by three
-seconds. Reconnection triggers a full read; a read-only check runs every five
-minutes. Mutations are serialized with at least 15 seconds between requests.
-A burst of alias edits may require a fresh preview if a value changes during work.
-There is no automatic retry of an uncertain rename.
+Aggiorna l'anteprima e associa esplicitamente una luce HA al suo dispositivo Alexa.
+Verifica che siano la stessa luce: nessun abbinamento automatico per nome. Il lato
+Alexa mostra le luci non ancora associate, poiché non conosce l'etichetta HA.
+Solo `light.*` e endpoint Alexa `LIGHT` sono supportati; non i nomi degli Echo.
 
-An external Alexa rename blocks that binding. To accept the new reference, review
-both identities, refresh, then use “Accetta nome attuale”. This **does not** adopt
-the Alexa name as an HA alias: the next approved sync may still apply the HA alias.
-“Rimuovi associazione” stops managing the binding without changing either name.
-Use “Metti in pausa” to stop future automatic work, including when Amazon is offline.
-A network request already in progress may finish; inspect the history afterwards.
+### Applica, errori e ripristino
 
-## Recovery and backups
+**Applica questa anteprima** apre una conferma **dentro il pannello**, con l'elenco
+delle rinomine. Solo **Conferma** invia la richiesta; **Annulla** ed Esc non scrivono.
+Non dipende dalle finestre `confirm()` del browser. Al termine viene mostrato il
+numero di rinomine verificate. Senza modifiche Apply è disabilitato.
 
-Every rename is journaled before the network request, including the prior name,
-endpoint and appliance identity and group membership. Success needs name read-back
-on that same identity and unchanged semantic groups. A timeout or restart during
-a write is marked uncertain and disables automatic writes.
+L'anteprima deve essere ancora valida. Il nome è riletto sullo stesso endpoint e
+applianceId; identità, collisioni e gruppi sono controllati prima e dopo. Un esito
+non verificato mette auto in pausa e blocca ulteriori scritture. Non ripetere Apply
+alla cieca: controlla lo storico e usa **Verifica e chiudi il recupero**. Il recupero
+verifica identità, nome e gruppi; se non coincidono resta bloccato. Può attestare
+“modifica non applicata” oppure “verificato dopo controllo”; non rinomina dispositivi.
+I codici di errore sono limitati a un elenco fisso, senza messaggi privati Amazon.
 
-Review the current Alexa name, endpoint and groups against history. If desired,
-use **Ripristina** on the relevant record: it only proceeds if the endpoint still
-has that record's resulting name and stable binding. A conflict does not force an
-old name onto a changed device. A successful rollback pauses that binding.
-After resolving every uncertain record, refresh preview and acknowledge recovery;
-automatic mode remains off until explicitly re-enabled. Routine behavior must be
-checked independently. The app never deletes or recreates endpoints.
+**Ripristina** riporta il nome precedente se identità, nome corrente e gruppi lo
+consentono e mette in pausa l'associazione. “Accetta nome attuale” aggiorna il
+riferimento dopo una tua modifica esterna; “Rimuovi associazione” non elimina il
+dispositivo. Rimuovere un alias non ripristina automaticamente il vecchio nome.
 
-Include the app in HA backups. `/data` contains the SQLite state, rename history,
-account email, OAuth refresh material and scoped Amazon session cookies. Backups
-therefore grant account access and must be encrypted and private. Stop this app
-before manually copying its data. Restoring a HA app backup restores its private
-state; inspect the preview before enabling automatic work. Restoring files alone
-does not undo names already changed at Amazon: use the guarded rename rollback.
-History is capped at 1000 mutations; further writes stop rather than discard
-rollback records. Version 0.1.0 has no history pruning or data export UI.
+Attiva auto solo dopo il collaudo: eventi registro e controllo ogni cinque minuti;
+almeno 15 secondi fra scritture. Modifiche contemporanee possono ancora verificarsi,
+poiché Amazon non offre compare-and-swap. Controlla comandi vocali, gruppi, routine
+e persistenza dopo un aggiornamento del bridge: sono prove reali separate.
 
-## Pilot checklist
+### Backup e sicurezza
 
-1. Start, connect, preview and enroll one light; verify default alias handling.
-2. Apply one synthetic/non-sensitive human alias; check current name, voice use,
-   endpoint identity, groups and routines. Restore if any check fails.
-3. Change its alias in HA and verify exactly one automatic update; removing the
-   alias must leave the Alexa name. Re-enabling it should be idempotent.
-4. Change the Alexa name manually: verify the conflict blocks further enforcement.
-5. Test guarded rollback, app stop/start and app backup/restore. Confirm account
-   session resumes. Do not restart HA Core just to test this app.
-6. Verify persistence during ordinary operation and a separately authorized bridge
-   restart. Bridge rediscovery may overwrite names; review that conflict rather
-   than enabling a rename loop.
-7. Record actual RAM usage under Supervisor and authentication/MFA results. The
-   laboratory evidence does not attest these real-system checks.
+Sessione, associazioni e storico restano privati in `/data` (directory 0700, file
+0600). I backup HA dell'add-on contengono credenziali: proteggili. Password/OTP non
+sono salvati; form in memoria cancellati a ogni richiesta, proxy distrutto su
+annullamento/scadenza. Non è una garanzia di azzeramento forense della RAM Python.
+Il processo perde privilegi root prima di avviarsi. Niente porte pubblicate,
+host network, Docker socket o mount di `/config`. Nessun log grezzo di terze parti.
 
-## Troubleshooting
+Per tornare a una versione precedente usa un backup protetto del solo add-on,
+verificato prima dell'aggiornamento. Non avviare insieme la copia ripristinata e
+un'altra copia con sincronizzazione attiva. Lo storico ha un limite di 1000 voci:
+quando pieno, esporta e verifica prima di continuare; non viene cancellato da solo.
 
-Open Web UI must be reached via HA Ingress. A direct TCP request is rejected.
-The health endpoint only proves that the service is alive, not that HA/Amazon is
-connected; inspect the panel's connection status. The app emits only generic event
-codes, never raw requests or debug logs. Expired Amazon sessions need sign-in;
-there is no unattended password or MFA submission.
+## English
 
-If installation fails, save the generic build error and app version. Never share
-`/data`, cookies, OAuth URLs, form content or a raw authenticated network capture.
-Removing/stopping this app does not remove your HA aliases or Alexa devices.
+### Installation and updates
 
-### Accesso aperto o modulo scaduto
+Add `https://github.com/ansha-2/ha-alexa-name-sync` to the Home Assistant Store
+repositories and install **Alexa Name Sync**. Updates appear in the Store; images
+build locally from source and pinned dependencies. No GitHub credentials, CI or
+public image registry is required. Experimental Linux amd64 release; unofficial
+Amazon APIs. Choose **Italiano / English** in the panel. The preference is local to
+the browser and does not change your Amazon marketplace or account.
 
-Durante l'accesso, completa la verifica nella scheda Amazon e poi usa
-**Chiudi accesso e ricarica**. Ricaricare il pannello ripristina il link alla
-scheda; le operazioni sulle luci rimangono bloccate durante l'accesso. Per
-ricominciare, reinserisci l'email e conferma **Ricomincia accesso**. Dopo un
-aggiornamento o una scadenza chiudi le vecchie schede Amazon e aprine una nuova
-dal pannello. Password e OTP si inseriscono esclusivamente nella scheda Amazon.
+Open as a trusted HA administrator; use HTTPS remotely. Do not expose the internal
+port or disable Ingress/CSRF checks. Never store passwords in add-on options.
+An older local install is a separate app with separate private data. Stop it before
+using the repository app; never run two automatic writers. Do not move cookies
+through Git or source archives. For local installation, copy the full
+`alexa_name_sync` folder to `/addons/alexa_name_sync`, reload the Store and install
+from local apps. `tools/package.py` creates an allowlisted source bundle; verify
+commit and SHA-256. No Core or bridge restart is required.
 
-### Completamento nella Companion App
+### Sign-in
 
-Dopo la verifica usa **Torna ad Alexa Names**: il pannello si apre nella stessa
-finestra senza tornare nella cronologia Amazon. In alternativa **Chiudi questa
-scheda** prova a chiuderla; se il browser lo impedisce, apre il pannello.
-La sessione verificata viene conservata. Non è necessario usare Indietro.
+1. Enter email and marketplace; open the current link in a new tab.
+2. Enter password/MFA only in the authentication tab under your own HA Ingress URL,
+   never in chat, options, issues or documents. Amazon pages run Amazon content
+   through the local proxy: only trusted HA users should access it.
+3. `/ap/cvf/verify` alone is not success. Wait for verified account status, then
+   **Return to Alexa Names**. Close-tab has a same-tab fallback if closing is blocked.
+4. Attempts expire after ten minutes. Old tabs return to the panel. Each attempt
+   has a different public cache key; no CSRF nonce is placed in the URL. Native
+   forms use a session nonce stripped before forwarding; Origin/Referer remain
+   additional checks when present.
+5. Do not restart an already verified sign-in. Light operations remain blocked
+   while authentication is open; complete or cancel it first.
 
-### Scheda già conclusa o scaduta
+### Filter, aliases and binding
 
-Una vecchia scheda Amazon, anche dopo riavvio dell'add-on, torna automaticamente
-al pannello con redirect locale. Non vengono ripetuti moduli o password scaduti.
-Il pannello aggiorna lo stato durante l'accesso e quando torna visibile.
+Select the label applied to **light entities** by Matter Hub and **Save filter**.
+Labels come from HA; no personal label is hardcoded. Saving pauses automatic mode.
+Existing out-of-filter bindings remain visible but blocked; label removal is
+rechecked immediately before writing. **All lights** removes the filter without
+deleting state. This does not change Matter Hub or prove Alexa discovered a light.
 
-### Errore precedente riproposto dalla nuova scheda
+The **first item** in the HA Aliases list determines the name. If the enabled
+default name is first, a later alias is not selected. Open the HA entity → Settings
+→ Voice assistants → Aliases: **turn off the default name and move the intended
+alias first**. Technical HA names and entity IDs stay unchanged. Other aliases
+remain available to Assist. No machine prefix/suffix is needed.
 
-Il link è diverso per ogni tentativo e viene riletto dallo stato dell'add-on.
-Chiudere le vecchie schede e ricaricare il pannello dopo l'aggiornamento; usare
-esclusivamente il link corrente. Errori e pagine di accesso non sono memorizzabili
-in cache. Il parametro pubblico del link non è una credenziale e non viene
-inoltrato ad Amazon.
+Refresh preview and explicitly bind the HA light to its Alexa device after checking
+they are the same physical light. Never matched automatically by name. The Alexa
+selector contains unbound lights because Amazon does not know HA labels. Only
+`light.*` and Alexa `LIGHT` endpoints are supported, not Echo speaker names.
 
-### Filtro per etichetta
+### Apply, errors and recovery
 
-In **Filtro e associazione**, scegli l'etichetta applicata alle entità luci nel
-Matter Hub e premi **Salva filtro**. L'elenco viene letto da HA: nessun nome di
-etichetta personale è preimpostato nel codice. Il filtro è persistente e il
-salvataggio mette l'automatico in pausa per consentire la revisione.
+**Apply this preview** opens an **in-panel confirmation** listing the renames.
+Only **Confirm** sends the request; **Cancel** and Escape cause no writes. Browser
+`confirm()` dialogs are not used. Success reports the count of verified renames;
+Apply is disabled when there are no changes.
 
-Luci senza etichetta non compaiono fra le nuove associazioni. Le associazioni
-esistenti che perdono l'etichetta restano visibili ma bloccate. Rimuovere il filtro
-mostra tutte le luci; non cancella associazioni o storico. Il filtro non modifica
-la configurazione del Matter Hub e non dimostra che Alexa abbia già scoperto ogni
-luce. Sul lato Alexa si scelgono manualmente le luci non ancora associate.
+Preview revision must still match. Identity, name collisions and groups are checked
+before and after; read-back uses the same endpoint and applianceId. Unverified
+outcomes pause auto and block further writes. Do not blindly retry: review history
+and use **Verify and close recovery**. Recovery verifies identity, name and groups;
+unresolved differences keep it blocked. It may record “change not applied” or
+“verified after review”; recovery itself does not rename devices. Only fixed error
+codes are exposed, never private Amazon exception messages.
 
-**Nome predefinito al primo posto**: HA ha mantenuto il nome corrente prima degli
-alias aggiunti. Disattiva il nome predefinito nella lista Alias e porta il nome
-voluto al primo posto. L'add-on rispetta quest'ordine; non sceglie silenziosamente
-un alias secondario e non cambia il nome tecnico in HA.
+**Roll back** restores the previous name if identity, current name and groups allow
+it, then pauses the binding. “Accept current name” updates its baseline after an
+external edit; “Remove binding” does not delete the device. Removing an alias does
+not automatically restore a previous name.
+
+Enable auto only after acceptance: registry events plus a five-minute check, at
+least 15 seconds between writes. Amazon has no compare-and-swap operation, so a
+concurrent external edit remains possible. Voice control, groups, routines and
+persistence after a bridge update require separate real-world acceptance.
+
+### Backups and security
+
+Private `/data` holds sessions, bindings and history (0700 directories, 0600 files).
+App backups contain credentials: protect them. Passwords/OTP are not stored;
+submitted form memory is cleared after requests and proxy closed on cancel/expiry.
+This does not claim forensic Python RAM zeroization. Runtime drops root privileges.
+No published host ports, host network, Docker socket or `/config` mount; no raw
+third-party logs. For rollback use a protected, previously verified app-only backup.
+Do not run the restored app and another automatic writer together. History is
+limited to 1000 records: export and review when full; it is never silently deleted.

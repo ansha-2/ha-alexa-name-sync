@@ -165,3 +165,17 @@ outsiders, blocked enrollment/write after label removal, persistence, automatic
 pause, invalid labels, stale previews and CSRF-protected configuration. Rollback
 remains an explicit independent operation. No real device rename is required
 to verify filtering. The first-entry alias contract is unchanged.
+
+## 0.1.7 IT/EN and Apply / Lingue e conferma
+
+Italiano: guide utente e pannello IT/EN; test del modulo UI completo con DOM
+simulato verificano cambio lingua, annullamento senza POST, conferma con un solo
+POST, conteggio verificato e Apply disabilitato senza modifiche. Non è una prova
+sul telefono. Recupero verificato in test per nome vecchio, nome nuovo, gruppi
+cambiati e modifica esterna. La rinomina reale resta una verifica separata.
+
+English: bilingual user guides and panel. Full UI module tests with a synthetic
+DOM cover language switching, cancellation without POST, confirmation with exactly
+one POST, verified counts and disabled no-op Apply. This is not a phone acceptance
+test. Recovery tests cover old/new names, changed groups and external edits.
+Real rename acceptance is a separate gate.

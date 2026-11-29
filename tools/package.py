@@ -8,10 +8,10 @@ import io
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ['config.yaml', 'Dockerfile', 'requirements.txt', 'run.py', '.dockerignore',
          'README.md', 'DOCS.md', 'CHANGELOG.md']
-FILES += ['app/' + p.name for p in sorted((ROOT/'alexa_name_sync/app').iterdir()) if p.suffix in ('.py', '.html')]
+FILES += ['app/' + p.name for p in sorted((ROOT/'alexa_name_sync/app').iterdir()) if p.suffix in ('.py', '.html', '.mjs')]
 output = ROOT/'dist'
 output.mkdir(exist_ok=True)
-archive = output/'alexa-name-sync-0.1.6.tar'
+archive = output/'alexa-name-sync-0.1.7.tar'
 with tarfile.open(archive, 'w') as tar:
     for name in FILES:
         data = (ROOT/'alexa_name_sync'/name).read_bytes()

@@ -1,8 +1,23 @@
 # Alexa Name Sync
 
-Use the first ordered Home Assistant light alias as the name of its explicitly
-confirmed Alexa endpoint. Keeps technical HA names and entity IDs intact.
+## Italiano
 
-Local pilot version. Configure and preview through the Home Assistant Ingress
-panel; automatic writes are off initially. No credentials belong in add-on options.
-Read the Documentation tab before connecting an account.
+Sincronizza il **primo elemento della lista Alias** di una luce HA con il nome del
+suo dispositivo Alexa, dopo associazione esplicita. Nome tecnico ed entity_id HA
+restano invariati. Pannello **Italiano / English**, filtro per etichetta e conferme
+interne alla pagina. Aggiorna e verifica l'anteprima prima di applicare.
+
+Versione sperimentale. Auto inizialmente spento. Accesso Amazon in scheda dedicata;
+nessuna password nelle opzioni. Leggi la scheda **Documentazione**, in entrambe le
+lingue, prima di collegare l'account. Backup e sessioni sono dati privati.
+
+## English
+
+Synchronize the **first item in a HA light's Aliases list** with its explicitly
+bound Alexa device name. Technical HA names and entity IDs stay unchanged.
+**Italiano / English** panel, entity-label filter and in-page confirmations.
+Refresh and review the preview before applying.
+
+Experimental release. Auto starts off. Amazon authentication uses a dedicated tab;
+no passwords in options. Read the bilingual **Documentation** tab before connecting
+your account. Backups and sessions are private data.

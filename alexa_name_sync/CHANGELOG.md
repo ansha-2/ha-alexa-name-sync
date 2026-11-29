@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.7
+
+### Italiano
+
+- Pannello e guida utente Italiano/English, inclusa la scelta del primo alias.
+- Conferme dentro la pagina; annullamento esplicito e conteggio rinomine verificate.
+- Errori ammessi e tradotti, salvati nello storico senza messaggi privati Amazon.
+- Recupero bloccato finché nome, identità e gruppi non risultano verificabili.
+
+### English
+
+- Italiano/English panel and user guide, including first-alias selection.
+- In-page confirmations; explicit cancellation and verified rename count.
+- Allowlisted translated errors recorded without private Amazon messages.
+- Recovery stays blocked unless name, identity and groups can be verified.
+
 ## 0.1.6
 
 - Select a persistent HA entity-label filter in the panel; changing it pauses auto.

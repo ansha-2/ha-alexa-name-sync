@@ -1,0 +1,12 @@
+import assert from'node:assert/strict';import fs from'node:fs';
+import{messages,translator}from'../alexa_name_sync/app/i18n.mjs';import{createConfirmation}from'../alexa_name_sync/app/confirmation.mjs';
+assert.deepEqual(Object.keys(messages.it).sort(),Object.keys(messages.en).sort());
+const html=fs.readFileSync(new URL('../alexa_name_sync/app/index.html',import.meta.url),'utf8');
+for(const[,key]of html.matchAll(/data-i18n="([^"]+)"/g))for(const lang of['it','en'])assert.ok(messages[lang][key],`${lang}:${key}`);
+assert.match(translator('it')('applied',{count:2}),/2/);assert.match(translator('en')('confirmApply',{changes:'A → B'}),/A → B/);
+let shown='',hidden=0,settled=false;const confirm=createConfirmation(m=>shown=m,()=>hidden++);
+let promise=confirm.ask('review','cancelled').then(()=>settled=true);await Promise.resolve();assert.equal(settled,false);assert.equal(confirm.active(),true);assert.equal(shown,'review');confirm.respond(true);await promise;assert.equal(settled,true);assert.equal(hidden,1);assert.equal(confirm.active(),false);
+promise=confirm.ask('cancel test','no changes');confirm.respond(false);await assert.rejects(promise,/no changes/);assert.equal(hidden,2);
+const first=confirm.ask('first','cancelled');await assert.rejects(confirm.ask('second','cancelled'),/already_open/);confirm.respond(true);await first;
+assert.doesNotMatch(fs.readFileSync(new URL('../alexa_name_sync/app/ui.mjs',import.meta.url),'utf8'),/\b(?:window\.)?confirm\(/);
+console.log('UI checks passed: IT/EN key parity and coverage; confirmation waits, accepts, cancels and rejects overlap; no browser confirm().');
