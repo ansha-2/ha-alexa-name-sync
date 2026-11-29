@@ -404,7 +404,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         r=await self.client.post('/api/scope',json={'label':'nonexistent'},headers=self.headers())
         self.assertEqual(r.status,409);self.assertEqual(self.store.get('scope_label'),'voice_bridge')
     async def test_ui_modules_require_ingress_and_have_javascript_mime(self):
-        for name in ('ui.mjs','i18n.mjs','confirmation.mjs'):
+        for name in ('ui.mjs','i18n.mjs','confirmation.mjs','navigation.mjs'):
             r=await self.client.get('/'+name);self.assertEqual(r.status,200)
             self.assertIn('text/javascript',r.headers['Content-Type'])
             self.assertEqual(r.headers['Cache-Control'],'no-store')

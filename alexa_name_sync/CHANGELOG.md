@@ -1,3 +1,14 @@
+# 0.1.17
+
+- IT: Menu per funzione con cinque sezioni, barra desktop e selettore mobile;
+  stati sempre visibili, conteggio eccezioni, collegamenti a recupero e cronologia.
+- EN: Five function-based pages, desktop top navigation, mobile section selector,
+  persistent status cards, exception count and recovery/history shortcuts.
+- Local page preference only; navigation preserves forms and makes no API calls.
+- Authentication failures remain visible; missing/pending sign-in opens Connections.
+- IT/EN labels, keyboard focus, native controls; backend static allowlist includes
+  the new navigation module. No engine, permission or write-policy changes.
+
 # 0.1.16
 
 - Direct manual mapping controls in exception rows and unbound entity details.
