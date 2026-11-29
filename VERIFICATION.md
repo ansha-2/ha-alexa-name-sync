@@ -302,3 +302,17 @@ Explicit full-mode activation extends the original manual-only contract. New
 installations and upgrades do not silently opt in. Required label scope and strict
 unique-name checks are enforced server-side. Read-only manual suggestions remain
 separate from durable automatic enrollment and the verified rename journal.
+
+
+## 0.1.16 · Manual exception mapping
+
+UI-only change; Python engine/server/planner/dependencies are unchanged from 0.1.15.
+Three Node suites passed, including new regression coverage for ambiguous typed
+options, missing name candidates, explicit extended browsing, no-alias guidance,
+confirmation/cancel, persisted choices and stale-revision rejection without retry.
+Chromium synthetic IT/EN390/1280 passed: shared choices across inline/main forms,
+compatible type filtering, ID suffixes for identical names, no compatible endpoint,
+no guessed shortlists, cancel zero requests, one confirmed simulated enrollment,
+and stale rejection. No page errors or horizontal overflow. No real enrollment or
+Amazon rename is implied by these UI tests. Prior 141 Python PASS evidence belongs
+to 0.1.15; it is not presented as a new run for this UI-only change.
