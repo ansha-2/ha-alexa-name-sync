@@ -1,5 +1,29 @@
 # Verification
 
+## Public repository installation — 2026-11-29
+
+The repository is public. Anonymous clone succeeded at
+`d2235e8857c2efb427e19d1143d68ca9db97213f`; all 30 tracked files matched reviewed
+sources. A full Git object scan checked **8 commits and 45 blob versions**
+(179399 bytes), including historical content. No runtime credential artifacts,
+JWT/Amazon token values, private-key blocks, personal inventory markers or non-fixture
+source email were found by the scoped checks. This does not claim an independent
+security audit or proof against every possible secret format.
+
+The public URL was added to the actual HA Store. The repository app
+`1095ca39_alexa_name_sync` installed at 0.1.1 and started. The previous local app
+was backed up privately, stopped and retained with manual boot. Only the repository
+app is exposed in the sidebar. Its automatic update installation and alias writer
+remain off; future version updates are offered by the Store for explicit approval.
+
+Actual repository-instance checks: UI/status HTTP 200; HA connected; valid CSRF
+without native Origin accepted (200); missing CSRF and foreign Origin rejected
+(403). Amazon state was unauthenticated, with no login in progress or mutation
+history in the previous local instance. No account/cookie migration was necessary
+or performed. The user signs in through the repository app's Ingress interface.
+No Amazon sign-in, device rename, Core, bridge, VM or host restart occurred.
+
+
 ## 0.1.1 correction — 2026-11-29
 
 69 synthetic tests pass in the isolated development environment. Eight added
@@ -28,8 +52,8 @@ CSRF and an explicit foreign Origin both returned 403. The no-op probe first
 confirmed automatic synchronization was off. No Amazon sign-in or device mutation
 was performed. Actual browser MFA/voice/rename acceptance remains pending.
 
-The public distribution channel is prepared on main; visibility requires the
-repository owner's settings action. No real runtime session, backup contents,
+The public distribution channel is prepared on main; the visibility change and
+subsequent repository installation are verified in the section above. No real runtime session, backup contents,
 private key, endpoint inventory or operational address is included in Git.
 Detailed private deployment evidence is recorded in the HOME delivery report;
 earlier 0.1.0 evidence below retains its original image ID.

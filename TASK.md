@@ -17,7 +17,9 @@
 
 - [x] Docker-format build, manual healthcheck, UID/GID drop, source hashes,
   idle memory and clean stop/restart persistence verified with rootless Podman.
-- [ ] Actual Supervisor installation and provided-token registry/Ingress acceptance.
+- [x] Public repository registration, Supervisor install, provided-token registry /
+  administrator checks and Ingress/CSRF acceptance. Repository instance running;
+  local instance stopped and retained. No Amazon sign-in performed by these checks.
 - [ ] Actual Amazon login + MFA through that Ingress path; session restart validation.
 - [ ] First enrolled light: rename/readback, voice, groups/routines and rollback.
 - [ ] Ordinary persistence; separately authorized bridge restart persistence test.
