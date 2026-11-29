@@ -6,7 +6,7 @@
 
 Add-on Home Assistant per sincronizzare il **primo elemento della lista Alias**
 di una luce con il nome del dispositivo Alexa associato esplicitamente. Mantiene
-nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.10**.
+nomi tecnici, entity_id e dispositivi HA. Versione sperimentale **0.1.11**.
 
 - Interfaccia **Italiano / English**, preferenza conservata nel browser.
 - Filtro per etichetta delle entità HA; associazioni fuori filtro conservate ma bloccate.
@@ -28,7 +28,7 @@ Non pubblicare password, cookie, token o inventari nei sorgenti, issue o log.
 Home Assistant add-on for synchronizing the **first ordered entity alias** with
 an explicitly associated Alexa light, preserving HA names, entity IDs and devices.
 
-**0.1.10 experimental pilot, installable from the HA Store repository.** Synthetic
+**0.1.11 experimental pilot, installable from the HA Store repository.** Synthetic
 tests cover runtime and browser proxy; actual Supervisor installation, HA registry
 access and Ingress protection have also been checked. Amazon/MFA, voice and name
 persistence remain separate acceptance checks; see `VERIFICATION.md`.
@@ -136,7 +136,7 @@ renames, listed in confirmation. “Already aligned” describes the current nam
 not a write performed by the add-on; verified operations appear in history.
 Excluded devices never enter the plan. Connection and binding settings expand.
 
-## 0.1.10 connection status / Stato connessioni
+## 0.1.11 connection status / Stato connessioni
 
 IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
 necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima

@@ -203,7 +203,7 @@ This is not acceptance on a physical Companion App device.
 IT: schede e filtri verificati anche in Chromium locale con inventario sintetico;
 nessun accesso o modifica a dispositivi reali durante i test.
 
-## 0.1.10 connection status / Stato connessioni
+## 0.1.11 connection status / Stato connessioni
 
 IT: Tre riquadri sempre visibili mostrano sessione Amazon disponibile/accesso
 necessario/in corso, collegamento HA e modalità automatica. L’ora indica l’ultima

@@ -20,5 +20,5 @@ console.log('Full UI module flow passed: EN/IT switch, cancel causes zero writes
 
 state.authenticating=true;await els.get('refresh').onclick();assert.equal(els.get('connection_overview').children[0].children[1].textContent,'Accesso da completare');
 state.authenticating=false;state.amazon=false;await els.get('refresh').onclick();assert.equal(els.get('connection_overview').children[0].children[1].textContent,'Accesso necessario');
-state.amazon=true;statusFails=true;await els.get('refresh').onclick();assert.equal(els.get('connection_overview').children[0].children[1].textContent,'Stato non disponibile');assert.equal(els.get('apply').disabled,true);assert.equal(postCount,1);
+state.amazon=true;statusFails=true;await els.get('refresh').onclick();assert.equal(els.get('connection_overview').children[0].children[1].textContent,'Stato non disponibile');assert.equal(els.get('apply').disabled,true);assert.equal(els.get('status').textContent,'Stato non disponibile');assert.equal(postCount,1);
 console.log('Authentication status cards passed: available, pending, missing and unreachable; stale state never shown as current.');
