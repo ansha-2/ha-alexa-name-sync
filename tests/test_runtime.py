@@ -55,6 +55,72 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.sleep.stop();self.store.close();self.tmp.cleanup()
     async def enroll(self):
         v=await self.engine.view();await self.engine.enroll(RID,EID,v['revision'])
+    def automatic_setup(self):
+        self.ha.entities=[replace(self.ha.entities[0],default_name='Technical Example',labels=('voice_bridge',))]
+        self.store.set('scope_label','voice_bridge');self.store.set('auto',True);self.store.set('auto_enroll',True)
+
+    async def test_automatic_enrollment_and_subsequent_alias_edit(self):
+        self.automatic_setup()
+        self.assertEqual(await self.engine.apply(automatic=True),1)
+        binding=self.store.get('bindings')[0]
+        self.assertEqual(binding['source'],'automatic');self.assertEqual(binding['matched_ha_name'],'Technical Example')
+        self.assertEqual(self.store.history()[0]['status'],'verified')
+        self.ha.entities=[replace(self.ha.entities[0],aliases=('Second alias',),default_name='Changed HA name')]
+        self.assertEqual(await self.engine.apply(automatic=True),1)
+        self.assertEqual(self.amazon.endpoints[0].name,'Second alias')
+        self.assertEqual(await self.engine.apply(automatic=True),0)
+
+    async def test_auto_enrollment_requires_opt_in_and_scope(self):
+        self.automatic_setup();self.store.set('auto_enroll',False)
+        self.assertEqual(await self.engine.apply(automatic=True),0);self.assertFalse(self.store.get('bindings',[]))
+        self.store.set('auto_enroll',True);self.store.set('scope_label','')
+        with self.assertRaisesRegex(ValueError,'automatic_scope_required'):await self.engine.apply(automatic=True)
+        self.assertFalse(self.amazon.writes)
+
+    async def test_auto_paused_does_not_enroll_or_write(self):
+        self.automatic_setup();self.store.set('auto',False)
+        self.assertEqual(await self.engine.apply(automatic=True),0);self.assertFalse(self.store.get('bindings',[]))
+
+    async def test_automatic_ambiguous_and_collision_do_not_enroll(self):
+        self.automatic_setup()
+        self.amazon.endpoints.append(Endpoint('amzn1.alexa.endpoint.other','other','Different',legacy_name='Technical Example'))
+        self.assertEqual(await self.engine.apply(automatic=True),0);self.assertFalse(self.store.get('bindings',[]))
+        self.amazon.endpoints[-1]=replace(self.amazon.endpoints[-1],name='Example Light',legacy_name=None)
+        self.assertEqual(await self.engine.apply(automatic=True),0);self.assertFalse(self.store.get('bindings',[]))
+        self.assertFalse(self.amazon.writes)
+
+    async def test_automatic_rechecks_candidate_before_enrollment(self):
+        self.automatic_setup();original=self.engine.view;count=0
+        async def changed():
+            nonlocal count
+            count+=1
+            if count==2:self.amazon.endpoints.append(Endpoint('amzn1.alexa.endpoint.new','new','Technical Example'))
+            return await original()
+        self.engine.view=changed
+        self.assertEqual(await self.engine.apply(automatic=True),0);self.assertFalse(self.store.get('bindings',[]));self.assertFalse(self.amazon.writes)
+
+    async def test_manual_exclusion_persists_and_manual_enroll_clears(self):
+        self.automatic_setup();self.store.set('binding_exclusions',[RID])
+        self.assertEqual(await self.engine.apply(automatic=True),0)
+        reopened=Store(self.tmp.name)
+        try:self.assertEqual(reopened.get('binding_exclusions'),[RID])
+        finally:reopened.close()
+        await self.enroll();self.assertEqual(self.store.get('binding_exclusions'),[])
+        self.assertEqual(await self.engine.apply(automatic=True),1)
+
+    async def test_pause_during_rate_wait_prevents_write(self):
+        self.automatic_setup();await self.enroll()
+        async def pause(delay):self.store.set('auto',False)
+        with patch('engine.asyncio.sleep',new=pause):
+            with self.assertRaisesRegex(ValueError,'automatic_paused'):await self.engine.apply(automatic=True)
+        self.assertFalse(self.amazon.writes);self.assertFalse(self.store.history())
+
+    async def test_automatic_failure_preserves_binding_and_requires_recovery(self):
+        self.automatic_setup();self.amazon.fail=True
+        with self.assertRaises(ValueError):await self.engine.apply(automatic=True)
+        self.assertEqual(len(self.store.get('bindings')),1);self.assertTrue(self.store.get('recovery_required'));self.assertFalse(self.store.get('auto'))
+        with self.assertRaisesRegex(ValueError,'recovery_review_required'):await self.engine.apply(automatic=True)
+
     async def test_label_scope_filters_entities_and_keeps_bound_outsiders(self):
         await self.enroll()
         self.ha.entities.append(Entity('other','light.other',('Other',),labels=('voice_bridge',)))
@@ -269,6 +335,23 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.close();self.store.close();self.tmp.cleanup()
     def headers(self): return {'X-CSRF-Token':self.runtime.csrf,'Origin':'http://example.invalid','X-Browser-Origin':'http://example.invalid'}
+    async def test_full_auto_api_requires_scope_and_explicit_opt_in(self):
+        v=await self.runtime.engine.view()
+        response=await self.client.post('/api/auto',json={'enabled':True,'auto_enroll':True,'revision':v['revision']},headers=self.headers())
+        self.assertEqual(response.status,409);self.assertEqual((await response.json())['error'],'automatic_scope_required')
+        self.assertFalse(self.store.get('auto',False));self.assertFalse(self.store.get('auto_enroll',False))
+        self.store.set('scope_label','voice_bridge');v=await self.runtime.engine.view()
+        response=await self.client.post('/api/auto',json={'enabled':True,'auto_enroll':True,'revision':v['revision']},headers=self.headers())
+        self.assertEqual(response.status,200);self.assertTrue(self.store.get('auto'));self.assertTrue(self.store.get('auto_enroll'))
+        self.assertTrue(self.runtime.ha.dirty.is_set());self.assertFalse(self.runtime.amazon.writes)
+        status=await (await self.client.get('/api/status')).json()
+        self.assertEqual(status['sync_interval_seconds'],300);self.assertTrue(status['auto_enroll'])
+
+    async def test_remove_binding_excludes_reenrollment(self):
+        v=await self.runtime.engine.view();await self.runtime.engine.enroll(RID,EID,v['revision']);v=await self.runtime.engine.view()
+        response=await self.client.post('/api/remove',json={'registry_id':RID,'revision':v['revision']},headers=self.headers())
+        self.assertEqual(response.status,200);self.assertEqual(self.store.get('bindings'),[]);self.assertEqual(self.store.get('binding_exclusions'),[RID])
+
     async def test_non_admin_denied(self):
         r=await self.client.get('/',headers={'X-Remote-User-Id':'non-admin'})
         self.assertEqual(r.status,403)

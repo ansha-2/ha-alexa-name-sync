@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import signal
+from datetime import datetime, timezone
 import aiohttp
 from aiohttp import web
 from yarl import URL
@@ -41,7 +42,9 @@ class Runtime:
                     await self.amazon.cancel()
                     self.csrf = secrets.token_urlsafe(32)
                 if self.store.get('auto', False):
-                    await self.engine.apply(automatic=True)
+                    verified = await self.engine.apply(automatic=True)
+                    self.store.set('last_sync_utc', datetime.now(timezone.utc).isoformat())
+                    self.store.set('last_sync_verified', verified)
                     self.amazon.persist_oauth()
                     self.error = None
             except Exception:
@@ -143,6 +146,8 @@ def make_app(runtime, trusted=('172.30.32.2',)):
     async def status(request):
         return web.json_response({'amazon': runtime.amazon.valid, 'authenticating': runtime.amazon.authenticating, 'auth_url': getattr(runtime.amazon, 'auth_url', None),
             'ha_connected': runtime.ha.connected, 'auto': runtime.store.get('auto', False),
+            'auto_enroll': runtime.store.get('auto_enroll', False), 'sync_interval_seconds': 300,
+            'last_sync_utc': runtime.store.get('last_sync_utc'), 'last_sync_verified': runtime.store.get('last_sync_verified', 0),
             'recovery_required': runtime.store.get('recovery_required', False), 'error': runtime.error,
             'scope_label': runtime.store.get('scope_label', ''), 'history': runtime.store.history()[:50]})
 
@@ -185,6 +190,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
                 if view['revision'] != data['revision']:
                     raise ValueError('stale_preview')
                 if op == 'remove':
+                    runtime.store.set('binding_exclusions', sorted(set(runtime.store.get('binding_exclusions', [])) | {data['registry_id']}))
                     runtime.store.set('bindings', [b for b in view['bindings'] if b['registry_id'] != data['registry_id']])
                 elif op == 'resume':
                     for b in view['bindings']:
@@ -199,6 +205,10 @@ def make_app(runtime, trusted=('172.30.32.2',)):
                 else:
                     if runtime.store.get('recovery_required', False):
                         raise ValueError('review_recovery_first')
+                    if data.get('auto_enroll') is True:
+                        if not view['scope_label']:
+                            raise ValueError('automatic_scope_required')
+                        runtime.store.set('auto_enroll', True)
                     runtime.store.set('auto', data.get('enabled') is True)
                     runtime.ha.dirty.set()
         else:

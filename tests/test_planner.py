@@ -2,7 +2,7 @@
 from dataclasses import replace
 import unittest
 from ha_alexa_name_sync.planner import (
-    Action, Binding, Entity, Endpoint, plan_all, primary_alias, suggest_bindings,
+    Action, Binding, Entity, Endpoint, plan_all, primary_alias, suggest_bindings, automatic_candidates,
 )
 
 ENTITY = Entity("registry-synthetic", "light.living_room", ("Living room light",))
@@ -166,3 +166,48 @@ class SuggestionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomaticCandidateTests(unittest.TestCase):
+    def setUp(self):
+        self.entity = replace(ENTITY, default_name='Technical light')
+
+    def candidates(self, entities=None, endpoints=None, bindings=(), exclusions=()):
+        return automatic_candidates(entities or [self.entity], endpoints or [ENDPOINT], list(bindings), exclusions)
+
+    def test_exact_default_and_legacy(self):
+        for endpoint in (ENDPOINT, replace(ENDPOINT, name='Renamed', legacy_name='Technical light')):
+            self.assertEqual(self.candidates(endpoints=[endpoint])[ENTITY.registry_id]['status'], 'unique')
+
+    def test_alias_is_never_identity_evidence(self):
+        self.assertEqual(self.candidates(endpoints=[replace(ENDPOINT, name='Living room light')])[ENTITY.registry_id]['status'], 'no_match')
+
+    def test_union_detects_duplicate_hidden_behind_legacy_or_bound(self):
+        duplicate = Endpoint('amzn1.alexa.endpoint.other', 'other', 'Different', legacy_name='Technical light')
+        for bindings in ([], [Binding('another', duplicate.endpoint_id, duplicate.appliance_id)]):
+            self.assertEqual(self.candidates(endpoints=[ENDPOINT, duplicate], bindings=bindings)[ENTITY.registry_id]['reason'], 'duplicate_alexa_names')
+
+    def test_shared_name_is_ambiguous_even_without_other_alias(self):
+        other = replace(self.entity, registry_id='other', aliases=())
+        self.assertEqual(self.candidates(entities=[self.entity,other])[ENTITY.registry_id]['status'], 'ambiguous')
+
+    def test_manual_exclusion_and_no_alias(self):
+        self.assertEqual(self.candidates(exclusions=[ENTITY.registry_id])[ENTITY.registry_id]['status'], 'manual_exclusion')
+        for aliases in ((None, 'Second'), (), ('Bad#',)):
+            self.assertEqual(self.candidates(entities=[replace(self.entity, aliases=aliases)])[ENTITY.registry_id]['status'], 'no_alias')
+
+    def test_incompatible_disabled_outside_and_missing_name(self):
+        self.assertEqual(self.candidates(endpoints=[replace(ENDPOINT, types=('CONTACT_SENSOR',))])[ENTITY.registry_id]['status'], 'no_match')
+        for change in ({'enabled':False}, {'in_scope':False}):
+            self.assertEqual(self.candidates(entities=[replace(self.entity, **change)]), {})
+        self.assertEqual(self.candidates(entities=[replace(self.entity,default_name=None)])[ENTITY.registry_id]['status'], 'no_match')
+
+    def test_normalized_full_name_only_and_duplicate_identity(self):
+        self.assertEqual(self.candidates(endpoints=[replace(ENDPOINT,name=' TECHNICAL  LIGHT ')])[ENTITY.registry_id]['status'], 'unique')
+        self.assertEqual(self.candidates(endpoints=[replace(ENDPOINT,name='Technical')])[ENTITY.registry_id]['status'], 'no_match')
+        self.assertEqual(self.candidates(endpoints=[ENDPOINT,replace(ENDPOINT,name='Other')])[ENTITY.registry_id]['status'], 'ambiguous')
+
+    def test_alias_collision_is_visible_before_enrollment(self):
+        duplicate = Endpoint('amzn1.alexa.endpoint.collision', 'collision', 'Living room light')
+        result = self.candidates(endpoints=[ENDPOINT,duplicate])[ENTITY.registry_id]
+        self.assertEqual(result, {'status':'blocked','reason':'existing_name_collision'})

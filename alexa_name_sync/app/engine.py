@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from errors import safe_error
-from planner import Binding, Action, plan_all, normalized, primary_alias, compatible, compatible_types, suggest_bindings
+from planner import Entity, Endpoint, Binding, Action, plan_all, normalized, primary_alias, compatible, compatible_types, suggest_bindings, automatic_candidates
 
 
 def group_signature(groups):
@@ -44,11 +44,12 @@ class Engine:
             if b and p.reason != 'outside_label_scope' and (b.get('paused') or (p.expected_name is not None and p.expected_name != b['observed_name'])):
                 row.update(action='blocked', reason='external_change_or_paused')
             rows.append(row)
-        snapshot = {'scope_label': scope_label, 'entities': [dict(asdict(e), compatible_types=compatible_types(e)) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
+        snapshot = {'binding_exclusions': self.store.get('binding_exclusions', []), 'scope_label': scope_label, 'entities': [dict(asdict(e), compatible_types=compatible_types(e)) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
         snapshot['revision'] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         # Display-only catalog: excluded entities never enter plans or the revision.
         snapshot['excluded_entities'] = excluded
         snapshot['suggestions'] = suggest_bindings(entities, endpoints, [Binding(b['registry_id'], b['endpoint_id'], b['appliance_id']) for b in bindings])
+        snapshot['automatic_candidates'] = automatic_candidates(entities, endpoints, [Binding(b['registry_id'], b['endpoint_id'], b['appliance_id']) for b in bindings], snapshot['binding_exclusions']) if scope_label else {}
         return snapshot
 
     async def set_scope(self, label):
@@ -79,12 +80,42 @@ class Engine:
             ep = endpoints[0]
             bindings.append(dict(registry_id=rid, endpoint_id=eid, appliance_id=ep['appliance_id'], observed_name=ep['name'], paused=False))
             self.store.set('bindings', bindings)
+            self.store.set('binding_exclusions', [value for value in self.store.get('binding_exclusions', []) if value != rid])
+
+    async def _automatic_enroll(self, initial):
+        # Caller owns lock. Two snapshots must agree before persisting identity.
+        if not self.store.get('scope_label', ''):
+            raise ValueError('automatic_scope_required')
+        for rid, candidate in initial['automatic_candidates'].items():
+            if candidate['status'] != 'unique' or not self.store.get('auto', False):
+                continue
+            fresh = await self.view()
+            if fresh['automatic_candidates'].get(rid) != candidate:
+                continue
+            bindings = fresh['bindings']
+            proposed = Binding(rid, candidate['endpoint_id'], candidate['appliance_id'])
+            plans = plan_all(
+                [Entity(**{k: (tuple(value) if k in ('aliases', 'labels') else value) for k, value in e.items() if k != 'compatible_types'}) for e in fresh['entities']],
+                [Endpoint(**{k: tuple(value) if k == 'types' else value for k, value in ep.items()}) for ep in fresh['endpoints']],
+                [Binding(b['registry_id'], b['endpoint_id'], b['appliance_id']) for b in bindings] + [proposed])
+            row = next(p for p in plans if p.registry_id == rid)
+            if row.action not in (Action.RENAME, Action.UNCHANGED) or not self.store.get('auto', False):
+                continue
+            bindings.append(dict(registry_id=rid, endpoint_id=candidate['endpoint_id'], appliance_id=candidate['appliance_id'],
+                observed_name=candidate['name'], paused=False, source='automatic', matched_ha_name=candidate['ha_name'],
+                enrolled_utc=datetime.now(timezone.utc).isoformat()))
+            self.store.set('bindings', bindings)
 
     async def apply(self, revision=None, automatic=False):
         async with self.lock:
             if self.store.get('recovery_required', False):
                 raise ValueError('recovery_review_required')
+            if automatic and not self.store.get('auto', False):
+                return 0
             v = await self.view()
+            if automatic and self.store.get('auto_enroll', False):
+                await self._automatic_enroll(v)
+                v = await self.view()
             if revision is not None and revision != v['revision']:
                 raise ValueError('stale_preview')
             verified = 0
@@ -96,13 +127,17 @@ class Engine:
                 row = next((p for p in fresh['plans'] if p['registry_id'] == initial['registry_id']), None)
                 if row != initial:
                     raise ValueError('concurrent_change')
-                await self._write(row)
+                if automatic and not self.store.get('auto', False):
+                    break
+                await self._write(row, automatic=automatic)
                 verified += 1
             return verified
 
-    async def _write(self, row, rollback_of=None):
+    async def _write(self, row, rollback_of=None, automatic=False):
         now = asyncio.get_running_loop().time()
         await asyncio.sleep(max(0, self.last_write + self.interval - now))
+        if automatic and not self.store.get('auto', False):
+            raise ValueError('automatic_paused')
         # Rate-limit wait may have allowed another writer to change the endpoint.
         if not rollback_of:
             entities = [e for e in await self.ha.snapshot() if e.registry_id == row['registry_id'] and e.enabled]
@@ -123,6 +158,8 @@ class Engine:
             raise ValueError('endpoint_identity_or_type_mismatch')
         if any(e.endpoint_id != row['endpoint_id'] and normalized(e.name) == normalized(row['desired_name']) for e in eps):
             raise ValueError('name_collision')
+        if automatic and not self.store.get('auto', False):
+            raise ValueError('automatic_paused')
         entry = self.store.prepare(dict(row, appliance_id=binding['appliance_id'], groups=before, name_source=matches[0].name_source,
             rollback_of=rollback_of, utc=datetime.now(timezone.utc).isoformat()))
         try:
