@@ -117,7 +117,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             runtime.error = 'operation_failed_no_automatic_retry'
             response = web.json_response({'error': runtime.error}, status=409)
         response.headers['Cache-Control'] = 'no-store'
-        response.headers['Referrer-Policy'] = 'strict-origin' if request.path.startswith('/amazon/') else 'no-referrer'
+        response.headers.setdefault('Referrer-Policy', 'strict-origin' if request.path.startswith('/amazon/') else 'no-referrer')
         response.headers['X-Content-Type-Options'] = 'nosniff'
         if not request.path.startswith('/amazon/'):
             response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"

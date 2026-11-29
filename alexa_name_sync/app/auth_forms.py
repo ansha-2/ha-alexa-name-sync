@@ -1,5 +1,7 @@
 """Session-scoped synchronizer token for proxied forms, independent of referrers."""
 import json
+from html import escape
+from pathlib import Path
 from bs4 import BeautifulSoup
 from yarl import URL
 from authcaptureproxy.interceptor import BaseInterceptor
@@ -48,3 +50,15 @@ class StripFormToken(BaseInterceptor):
     async def on_request_data(self, context):
         if isinstance(context.data, dict):
             context.data.pop(FIELD, None)
+
+
+def completion_html(valid, base):
+    """Local completion page; never interpolate callback query or account data."""
+    panel = str(base.with_path(base.path.rstrip('/').rsplit('/', 1)[0] + '/').with_query(None).with_fragment(None))
+    title = 'Accesso Amazon verificato' if valid else 'Accesso non convalidato'
+    message = ('Puoi continuare con le associazioni nel pannello. La sessione è stata salvata.'
+               if valid else 'Nessuna rinomina eseguita. Torna al pannello per riprovare.')
+    html = Path(__file__).with_name('completion.html').read_text()
+    return (html.replace('__TITLE__', escape(title)).replace('__MESSAGE__', escape(message))
+            .replace('__PANEL_URL__', escape(panel, quote=True))
+            .replace('__PANEL_JSON__', json.dumps(panel).replace('<', r'\u003c')))

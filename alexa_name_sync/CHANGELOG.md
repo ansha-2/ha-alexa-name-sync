@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- Provide a mobile-friendly login completion page with a direct return to the panel.
+- Add a close-tab button with same-tab panel fallback when closing is blocked.
+- Remove callback query from browser history and never echo it in page content.
+- Preserve the verified session while returning; no browser Back required.
+
 ## 0.1.2
 
 - Protect Amazon native forms with a session nonce when Origin/Referer are absent.

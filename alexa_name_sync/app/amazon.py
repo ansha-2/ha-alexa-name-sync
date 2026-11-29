@@ -9,7 +9,7 @@ from aiohttp import web
 from yarl import URL
 from alexapy import AlexaAPI, AlexaLogin, AlexaProxy
 from planner import Endpoint
-from auth_forms import FIELD, HEADER, protect_html, StripFormToken
+from auth_forms import FIELD, HEADER, protect_html, StripFormToken, completion_html
 
 MARKETS = ('amazon.it', 'amazon.de', 'amazon.fr', 'amazon.es', 'amazon.co.uk', 'amazon.com')
 
@@ -114,7 +114,7 @@ class Amazon:
         except Exception:
             self.valid = False
         self.deadline = 0
-        return 'Accesso Amazon verificato. Chiudi questa scheda e torna all’add-on.' if self.valid else 'Accesso non convalidato. Nessuna rinomina. Torna all’add-on e riprova.'
+        return completion_html(self.valid, self.base)
 
     async def handler(self, request):
         async with self.auth_lock:
@@ -141,6 +141,10 @@ class Amazon:
                 result = await self.proxy.all_handler(cloned)
                 if result.status >= 400:
                     return web.Response(status=502, text='Accesso Amazon non disponibile; riprova.')
+                if not self.authenticating:
+                    result.headers['Referrer-Policy'] = 'no-referrer'
+                    result.headers['Content-Security-Policy'] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+                    return result
                 if result.content_type == 'text/html' and result.text:
                     result.text = protect_html(result.text, self.form_token, self.base)
                 return result
