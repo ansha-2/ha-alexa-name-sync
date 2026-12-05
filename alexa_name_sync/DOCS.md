@@ -1,4 +1,4 @@
-# Alexa Name Sync 0.1.17
+# Alexa Name Sync 0.1.18
 
 [Italiano](#italiano) · [English](#english)
 
@@ -247,3 +247,47 @@ selected page; missing/pending sign-in opens Connections when the panel starts.
 Switching pages sends no API request, keeps in-page selections/filters and never
 confirms operations. Keyboard-accessible controls and focusable headings. Without
 JavaScript all pages remain readable. No synchronization-engine change.
+
+## 0.1.18 · Automatic name-based reconnection / Ricollegamento per nome
+
+IT: In modalità automatica completa, se il vecchio endpoint scompare, l’app cerca
+nuovamente il **nome completo HA esatto** fra nomi Alexa attuali/legacy e verifica
+il tipo. Una sola corrispondenza, primo alias valido, filtro non vuoto, identità
+libere e nessuna collisione consentono di aggiornare gli ID salvati e applicare
+l’alias. Due letture devono concordare; duplicati restano bloccati, anche se una
+copia è già associata. L’alias è la destinazione, non l’identità automatica.
+Pause manuali, esclusioni, recupero pendente e modalità automatica spenta restano
+rispettati. Una modifica esterna al nome di un endpoint ancora presente conserva
+le protezioni precedenti. Nessuna eliminazione o comando fisico.
+
+Gli ID sono indirizzi operativi per API/read-back; non impediscono di ritrovare
+un dispositivo ricreato con lo stesso nome HA. Il collegamento precedente viene
+conservato come metadato privato. Lo storico delle rinomine resta distinto:
+il rollback del nome non riporta automaticamente in vita un vecchio endpoint.
+Lo stato mostra l’ultimo ricollegamento automatico e le proposte bloccate.
+
+Come alternativa, il pannello offre un selettore già compilato quando esiste
+un solo candidato compatibile/libero. **Ricollega il dispositivo selezionato**
+mostra una conferma con vecchio e nuovo ID; sostituzione in un solo passaggio,
+senza Remove binding e senza fase intermedia non associata. Non scrive alla sola
+selezione. Rifiuta revisione obsoleta, vecchio ID ancora presente/duplicato,
+nuova identità occupata o ambigua, entità disabilitata/fuori filtro e recupero
+pendente. Una pausa precedente resta conservata. Identità ambigue richiedono
+scelta consapevole; non vengono preselezionate.
+
+EN: Full automatic mode resolves a missing saved endpoint again by the exact full
+HA name across current/legacy Alexa names and compatible types. A unique free
+identity, valid primary alias, non-empty scope and no naming collision allow
+refreshing saved IDs, followed by the normal verified alias rename. Two snapshots
+must agree. Duplicate names (including occupied copies), manual pauses/exclusions,
+pending recovery and disabled automation remain protected. Aliases are rename
+destinations, never automatic identity evidence. Existing endpoint name drift keeps
+its previous protection. No deletion or physical commands.
+
+IDs address the API and same-identity read-back; recreated IDs can be found through
+the HA name. Previous identity metadata is retained privately. Name rollback is
+separate and cannot restore a disappeared endpoint. The UI also offers a confirmed
+atomic replacement without removing first: unique candidates are preselected,
+ambiguous ones stay blank; selecting/cancelling writes nothing. Stale revisions,
+present/duplicated old IDs, occupied or duplicate new identities, disabled/out-of-scope
+entities and pending recovery are rejected. Existing binding pause is preserved.

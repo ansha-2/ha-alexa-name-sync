@@ -147,6 +147,7 @@ def make_app(runtime, trusted=('172.30.32.2',)):
         return web.json_response({'amazon': runtime.amazon.valid, 'authenticating': runtime.amazon.authenticating, 'auth_url': getattr(runtime.amazon, 'auth_url', None),
             'ha_connected': runtime.ha.connected, 'auto': runtime.store.get('auto', False),
             'auto_enroll': runtime.store.get('auto_enroll', False), 'sync_interval_seconds': 300,
+            'last_rebind_utc': runtime.store.get('last_rebind_utc'),
             'last_sync_utc': runtime.store.get('last_sync_utc'), 'last_sync_verified': runtime.store.get('last_sync_verified', 0),
             'recovery_required': runtime.store.get('recovery_required', False), 'error': runtime.error,
             'scope_label': runtime.store.get('scope_label', ''), 'history': runtime.store.history()[:50]})
@@ -178,6 +179,9 @@ def make_app(runtime, trusted=('172.30.32.2',)):
             await runtime.engine.set_scope(data.get('label'))
         elif op == 'enroll':
             await runtime.engine.enroll(data['registry_id'], data['endpoint_id'], data['revision'])
+        elif op == 'rebind':
+            await runtime.engine.rebind(data['registry_id'], data['endpoint_id'], data['revision'])
+            runtime.ha.dirty.set()
         elif op == 'apply':
             verified = await runtime.engine.apply(data['revision'])
             runtime.error = None
