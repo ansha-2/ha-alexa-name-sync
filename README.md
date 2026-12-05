@@ -4,7 +4,7 @@
 
 ## Italiano
 
-Add-on sperimentale **0.1.17** per sincronizzare il **primo alias ordinato** di
+Add-on sperimentale **0.1.18** per sincronizzare il **primo alias ordinato** di
 un'entità Home Assistant con il nome del dispositivo esposto su Alexa. Nome tecnico,
 entity_id e dispositivo HA rimangono invariati. Interfaccia e guida Italiano/English.
 
@@ -52,7 +52,7 @@ Le API Amazon non sono ufficiali. Nessuna licenza open source ancora scelta.
 
 ## English
 
-Experimental **0.1.17** Home Assistant add-on synchronizing the **first ordered
+Experimental **0.1.18** Home Assistant add-on synchronizing the **first ordered
 entity alias** to an Alexa endpoint name. HA names, entity IDs and devices remain
 unchanged. Add the public repository URL above to the HA Store and install
 **Alexa Name Sync**. Open as an administrator, sign in through the dedicated
@@ -115,6 +115,7 @@ node tests/test_ui.mjs
 node tests/test_ui_flow.mjs
 node tests/test_ui_manual_mapping.mjs
 node tests/test_ui_navigation.mjs
+node tests/test_ui_rebind.mjs
 python3 tools/package.py
 ```
 
@@ -137,7 +138,7 @@ name, invalid alias, name collision, occupied identity or manual exclusion. A lo
 block does not stop valid entities; an unverified write pauses global automation.
 
 
-## 0.1.17 · Manual mapping for exceptions / Associazione delle eccezioni
+## 0.1.18 · Manual mapping for exceptions / Associazione delle eccezioni
 
 IT: In “Blocchi ed eccezioni” e nelle schede non associate, il selettore mostra solo
 endpoint Alexa compatibili e liberi. Puoi scegliere e confermare direttamente;
@@ -190,3 +191,47 @@ selected page; missing/pending sign-in opens Connections when the panel starts.
 Switching pages sends no API request, keeps in-page selections/filters and never
 confirms operations. Keyboard-accessible controls and focusable headings. Without
 JavaScript all pages remain readable. No synchronization-engine change.
+
+## 0.1.18 · Automatic name-based reconnection / Ricollegamento per nome
+
+IT: In modalità automatica completa, se il vecchio endpoint scompare, l’app cerca
+nuovamente il **nome completo HA esatto** fra nomi Alexa attuali/legacy e verifica
+il tipo. Una sola corrispondenza, primo alias valido, filtro non vuoto, identità
+libere e nessuna collisione consentono di aggiornare gli ID salvati e applicare
+l’alias. Due letture devono concordare; duplicati restano bloccati, anche se una
+copia è già associata. L’alias è la destinazione, non l’identità automatica.
+Pause manuali, esclusioni, recupero pendente e modalità automatica spenta restano
+rispettati. Una modifica esterna al nome di un endpoint ancora presente conserva
+le protezioni precedenti. Nessuna eliminazione o comando fisico.
+
+Gli ID sono indirizzi operativi per API/read-back; non impediscono di ritrovare
+un dispositivo ricreato con lo stesso nome HA. Il collegamento precedente viene
+conservato come metadato privato. Lo storico delle rinomine resta distinto:
+il rollback del nome non riporta automaticamente in vita un vecchio endpoint.
+Lo stato mostra l’ultimo ricollegamento automatico e le proposte bloccate.
+
+Come alternativa, il pannello offre un selettore già compilato quando esiste
+un solo candidato compatibile/libero. **Ricollega il dispositivo selezionato**
+mostra una conferma con vecchio e nuovo ID; sostituzione in un solo passaggio,
+senza Remove binding e senza fase intermedia non associata. Non scrive alla sola
+selezione. Rifiuta revisione obsoleta, vecchio ID ancora presente/duplicato,
+nuova identità occupata o ambigua, entità disabilitata/fuori filtro e recupero
+pendente. Una pausa precedente resta conservata. Identità ambigue richiedono
+scelta consapevole; non vengono preselezionate.
+
+EN: Full automatic mode resolves a missing saved endpoint again by the exact full
+HA name across current/legacy Alexa names and compatible types. A unique free
+identity, valid primary alias, non-empty scope and no naming collision allow
+refreshing saved IDs, followed by the normal verified alias rename. Two snapshots
+must agree. Duplicate names (including occupied copies), manual pauses/exclusions,
+pending recovery and disabled automation remain protected. Aliases are rename
+destinations, never automatic identity evidence. Existing endpoint name drift keeps
+its previous protection. No deletion or physical commands.
+
+IDs address the API and same-identity read-back; recreated IDs can be found through
+the HA name. Previous identity metadata is retained privately. Name rollback is
+separate and cannot restore a disappeared endpoint. The UI also offers a confirmed
+atomic replacement without removing first: unique candidates are preselected,
+ambiguous ones stay blank; selecting/cancelling writes nothing. Stale revisions,
+present/duplicated old IDs, occupied or duplicate new identities, disabled/out-of-scope
+entities and pending recovery are rejected. Existing binding pause is preserved.

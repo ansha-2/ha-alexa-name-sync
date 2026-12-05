@@ -326,3 +326,13 @@ against synthetic data. Page changes make zero API calls and keep form selection
 Browser and runtime deployment results belong to the private acceptance report;
 no real-device voice, physical switching or new Amazon rename acceptance implied.
 Python runtime differs only in the explicit static-module allowlist.
+
+## 0.1.18 · Missing endpoint reconnection
+
+Synthetic tests cover exact-name automatic replacement and subsequent verified
+rename; opt-in/pause, duplicate name, changed second snapshot, occupied/duplicate
+new identities, present/duplicate old endpoint, scope/disabled entity, stale
+revision, pending recovery and CSRF. Atomic manual replacement preserves other
+bindings/history/pause. UI tests cover unique preselection, blank ambiguities,
+cancel and confirmed/stale replacements. Private real deployment results are
+separate; source tests do not attest physical device/voice acceptance.

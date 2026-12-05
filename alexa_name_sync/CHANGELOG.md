@@ -1,3 +1,14 @@
+# 0.1.18
+
+- Full automatic mode reconnects missing saved endpoints by unique exact HA name
+  and compatible Alexa type, then applies the first alias with verified read-back.
+- Keeps pause/exclusion/scope/alias/collision/recovery checks and requires two
+  agreeing inventories. IDs remain operational addresses, refreshed when recreated.
+- Manual fallback: preselected unique proposal and confirmed atomic replacement;
+  no remove-first step, no write on selection, ambiguity stays unselected.
+- Previous identity retained; old name journal kept intact. IT/EN reconnection
+  guidance and last automatic reconnection time. No physical commands/deletion.
+
 # 0.1.17
 
 - IT: Menu per funzione con cinque sezioni, barra desktop e selettore mobile;

@@ -45,6 +45,16 @@ class Engine:
                 row.update(action='blocked', reason='external_change_or_paused')
             rows.append(row)
         snapshot = {'binding_exclusions': self.store.get('binding_exclusions', []), 'scope_label': scope_label, 'entities': [dict(asdict(e), compatible_types=compatible_types(e)) for e in entities], 'endpoints': [asdict(e) for e in endpoints], 'bindings': bindings, 'plans': rows}
+        replacements = {}
+        if scope_label:
+            for b in bindings:
+                if b.get('paused') or any(ep.endpoint_id == b['endpoint_id'] for ep in endpoints):
+                    continue
+                remaining = [Binding(other['registry_id'], other['endpoint_id'], other['appliance_id']) for other in bindings if other['registry_id'] != b['registry_id']]
+                candidate = automatic_candidates(entities, endpoints, remaining, snapshot['binding_exclusions']).get(b['registry_id'])
+                if candidate:
+                    replacements[b['registry_id']] = dict(candidate, previous_endpoint_id=b['endpoint_id'], previous_appliance_id=b['appliance_id'])
+        snapshot['replacement_candidates'] = replacements
         snapshot['revision'] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         # Display-only catalog: excluded entities never enter plans or the revision.
         snapshot['excluded_entities'] = excluded
@@ -82,6 +92,56 @@ class Engine:
             self.store.set('bindings', bindings)
             self.store.set('binding_exclusions', [value for value in self.store.get('binding_exclusions', []) if value != rid])
 
+    async def rebind(self, rid, eid, revision):
+        """Explicitly confirmed replacement; never called by the automatic worker."""
+        async with self.lock:
+            if self.store.get('recovery_required', False):
+                raise ValueError('recovery_review_required')
+            v = await self.view()
+            if v['revision'] != revision:
+                raise ValueError('stale_preview')
+            old = [b for b in v['bindings'] if b['registry_id'] == rid]
+            entities = [e for e in v['entities'] if e['registry_id'] == rid and e['enabled'] and e['in_scope']]
+            candidates = [e for e in v['endpoints'] if e['endpoint_id'] == eid]
+            if len(old) != 1 or len(entities) != 1 or len(candidates) != 1:
+                raise ValueError('ambiguous_enrollment')
+            # Missing means absent, not a duplicated or reused old endpoint ID.
+            if any(e['endpoint_id'] == old[0]['endpoint_id'] for e in v['endpoints']):
+                raise ValueError('binding_not_missing')
+            ep = candidates[0]
+            if not set(entities[0]['compatible_types']).intersection(ep['types']):
+                raise ValueError('endpoint_identity_or_type_mismatch')
+            if sum(e['appliance_id'] == ep['appliance_id'] for e in v['endpoints']) != 1:
+                raise ValueError('ambiguous_enrollment')
+            if any(b['registry_id'] != rid and (b['endpoint_id'] == eid or b['appliance_id'] == ep['appliance_id']) for b in v['bindings']):
+                raise ValueError('replacement_already_bound')
+            fresh = await self.view()
+            if fresh['revision'] != v['revision']:
+                raise ValueError('stale_preview')
+            previous = {k: old[0][k] for k in ('endpoint_id', 'appliance_id', 'observed_name')}
+            replacement = dict(old[0], endpoint_id=eid, appliance_id=ep['appliance_id'], observed_name=ep['name'],
+                source='manual_replacement', previous_identity=previous, rebound_utc=datetime.now(timezone.utc).isoformat())
+            # A single durable replacement, no intermediate unbound/excluded state.
+            self.store.set('bindings', [replacement if b['registry_id'] == rid else b for b in v['bindings']])
+
+    async def _automatic_rebind(self, initial):
+        # Full automatic mode uses the exact HA name to resolve fresh IDs.
+        for rid, candidate in initial['replacement_candidates'].items():
+            if candidate['status'] != 'unique' or not self.store.get('auto', False):
+                continue
+            fresh = await self.view()
+            if fresh['replacement_candidates'].get(rid) != candidate or not self.store.get('auto', False):
+                continue
+            bindings = fresh['bindings']
+            old = next(b for b in bindings if b['registry_id'] == rid)
+            previous = {k: old[k] for k in ('endpoint_id', 'appliance_id', 'observed_name')}
+            stamp = datetime.now(timezone.utc).isoformat()
+            replacement = dict(old, endpoint_id=candidate['endpoint_id'], appliance_id=candidate['appliance_id'],
+                observed_name=candidate['name'], source='automatic_replacement', matched_ha_name=candidate['ha_name'],
+                previous_identity=previous, rebound_utc=stamp)
+            self.store.set('bindings', [replacement if b['registry_id'] == rid else b for b in bindings])
+            self.store.set('last_rebind_utc', stamp)
+
     async def _automatic_enroll(self, initial):
         # Caller owns lock. Two snapshots must agree before persisting identity.
         if not self.store.get('scope_label', ''):
@@ -114,6 +174,8 @@ class Engine:
                 return 0
             v = await self.view()
             if automatic and self.store.get('auto_enroll', False):
+                await self._automatic_rebind(v)
+                v = await self.view()
                 await self._automatic_enroll(v)
                 v = await self.view()
             if revision is not None and revision != v['revision']:
